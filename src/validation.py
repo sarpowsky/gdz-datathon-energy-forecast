@@ -23,9 +23,15 @@ def make_folds(train, folds=None):
 
 
 def holdout_cold_meters(hist, valid, frac=0.25, seed=42):
-    """Test is ~29% cold meters (2024/7036 unseen). A fold built by date alone
-    under-represents that, so optionally hide a random slice of meters from
-    history to simulate cold start honestly."""
+    """Test is ~29% cold meters (2024/7036 unseen), but a date-based fold only
+    reaches ~14% of validation rows. Hiding a random meter slice from history
+    restores a test-like cold share.
+
+    Caveat: this only makes the meters cold in the VALIDATION features -- they
+    still appear in the rolling training blocks, which are built from the full
+    train frame. So it is a diagnostic for cold-row error, not a fully faithful
+    simulation. Read the `cold` line of the fold report, not the headline.
+    """
     rng = pd.Series(sorted(valid["tanim"].unique())).sample(frac=frac, random_state=seed)
     hidden = set(rng)
     return hist[~hist["tanim"].isin(hidden)], hidden
