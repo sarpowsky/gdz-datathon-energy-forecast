@@ -42,7 +42,7 @@ def build_training_frame(train, cutoffs, horizon=HORIZON_DAYS, max_target_date=N
         if hist.empty or tgt.empty:
             continue
         X = F.build(hist, tgt, cut)
-        X["cutoff"] = cut
+        X = X.assign(cutoff=cut)
         parts.append(X)
         if verbose:
             print(f"  cutoff {cut.date()} -> {end.date()}: "
