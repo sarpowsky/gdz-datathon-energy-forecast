@@ -88,35 +88,43 @@ def run_folds(args):
         Xtr = build_training_frame(tr, tr_cuts, horizon=args.horizon, max_target_date=cut,
                                    min_hist_days=args.min_hist)
         Xva = F.build(hist, valid, cut)
-        cols = [c for c in F.feature_columns(Xtr) if c in Xva.columns]
+        cols = [c for c in F.feature_columns(Xtr, args.features) if c in Xva.columns]
         Xva = align_categories(Xtr, Xva, cols)
-        print(f"[{name}] train rows {len(Xtr):,} | valid rows {len(Xva):,} | feats {len(cols)}")
+        n_ext = sum(F.is_external(c) for c in cols)
+        print(f"[{name}] train rows {len(Xtr):,} | valid rows {len(Xva):,} | "
+              f"feats {len(cols)} ({n_ext} external, mode={args.features})")
 
         ytr = np.log1p(Xtr[TARGET]) if LOG_TARGET else Xtr[TARGET]
         yva = np.log1p(Xva[TARGET]) if LOG_TARGET else Xva[TARGET]
-        model = fit(Xtr, ytr, Xva, yva, cols, rounds=args.rounds)
+        model = fit(Xtr, ytr, Xva, yva, cols, rounds=args.rounds,
+                    params=json.loads(args.params) if args.params else None)
 
         pred = to_raw(model.predict(Xva[cols], num_iteration=model.best_iteration))
         truth = Xva[TARGET].values
         res = M.report(truth, pred)
-        # naive baseline for reference
+        # naive baselines for reference: without and with the weather response
         base = to_raw(Xva["naive_log"].values)
         res_base = M.report(truth, base)
+        base_wx = to_raw(Xva["naive_log_wx"].values)
+        res_base_wx = M.report(truth, base_wx)
         cold = Xva["is_cold"].values == 1
         res_cold = M.report(truth[cold], pred[cold]) if cold.any() else {}
-        results[name] = dict(model=res, naive=res_base, cold=res_cold,
-                             best_iter=model.best_iteration, secs=round(time.time() - t0))
-        print(f"\n[{name}] model : " + "  ".join(f"{k}={v:.4f}" for k, v in res.items()))
-        print(f"[{name}] naive : " + "  ".join(f"{k}={v:.4f}" for k, v in res_base.items()))
+        results[name] = dict(model=res, naive=res_base, naive_wx=res_base_wx,
+                             cold=res_cold, best_iter=model.best_iteration,
+                             secs=round(time.time() - t0))
+        print(f"\n[{name}] model    : " + "  ".join(f"{k}={v:.4f}" for k, v in res.items()))
+        print(f"[{name}] naive    : " + "  ".join(f"{k}={v:.4f}" for k, v in res_base.items()))
+        print(f"[{name}] naive+wx : " + "  ".join(f"{k}={v:.4f}" for k, v in res_base_wx.items()))
         if res_cold:
             print(f"[{name}] cold  : " + "  ".join(f"{k}={v:.4f}" for k, v in res_cold.items())
                   + f"  (n={int(cold.sum()):,})")
         imp = pd.Series(model.feature_importance("gain"), index=cols).sort_values(ascending=False)
         print(f"\n[{name}] top 20 features by gain:\n{imp.head(20).round(0).to_string()}")
-        model.save_model(str(MODELS / f"lgb_{name}.txt"))
+        model.save_model(str(MODELS / f"lgb_{name}{'' if args.features == 'all' else '_' + args.features}.txt"))
 
-    (MODELS / "cv_results.json").write_text(json.dumps(results, indent=2))
-    print("\nSaved -> models/cv_results.json")
+    tag = "" if args.features == "all" else f"_{args.features}"
+    (MODELS / f"cv_results{tag}.json").write_text(json.dumps(results, indent=2))
+    print(f"\nSaved -> models/cv_results{tag}.json")
     return results
 
 
@@ -130,13 +138,14 @@ def run_full(args):
     Xtr = build_training_frame(tr, tr_cuts, horizon=args.horizon, max_target_date=cut,
                                min_hist_days=args.min_hist)
     Xte = F.build(tr, te, cut)
-    cols = [c for c in F.feature_columns(Xtr) if c in Xte.columns]
+    cols = [c for c in F.feature_columns(Xtr, args.features) if c in Xte.columns]
     Xte = align_categories(Xtr, Xte, cols)
     print(f"train rows {len(Xtr):,} | test rows {len(Xte):,} | feats {len(cols)}")
     ytr = np.log1p(Xtr[TARGET]) if LOG_TARGET else Xtr[TARGET]
 
     rounds = args.rounds
-    model = fit(Xtr, ytr, cols=cols, rounds=rounds)
+    model = fit(Xtr, ytr, cols=cols, rounds=rounds,
+                params=json.loads(args.params) if args.params else None)
     pred = to_raw(model.predict(Xte[cols]))
 
     sub = pd.DataFrame({"id": Xte["id"].astype(str), TARGET: pred})
@@ -164,6 +173,11 @@ if __name__ == "__main__":
     ap.add_argument("--horizon", type=int, default=122)
     ap.add_argument("--min-hist", type=int, default=120)
     ap.add_argument("--simulate-cold", action="store_true")
+    ap.add_argument("--params", default=None,
+                    help='JSON overrides for PARAMS, e.g. \'{"num_leaves":63}\'')
+    ap.add_argument("--features", choices=["all", "base"], default="all",
+                    help="'base' drops every external-data column (weather, "
+                         "calendar structure, weather-response betas) for A/B")
     ap.add_argument("--tag", default="v1")
     a = ap.parse_args()
     MODELS.mkdir(exist_ok=True); SUBS.mkdir(exist_ok=True)
