@@ -1,0 +1,19 @@
+# --- environment ---
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# --- data & artifacts (large / regenerable) ---
+data/raw/*.csv
+data/interim/*
+data/processed/*
+models/*
+submissions/*
+reports/figures/*
+!**/.gitkeep
+
+# --- local working notes, intentionally untracked ---
+docs/
+CLAUDE.md
+NEXT-STEPS.md
