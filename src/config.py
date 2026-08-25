@@ -1,17 +1,90 @@
 """Central configuration. Import from here rather than hardcoding paths."""
+import os
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
-RAW = ROOT / "data" / "raw"
-INTERIM = ROOT / "data" / "interim"
-PROCESSED = ROOT / "data" / "processed"
-MODELS = ROOT / "models"
-SUBS = ROOT / "submissions"
-FIGS = ROOT / "reports" / "figures"
+def _repo_root(start):
+    """Walk up from this file looking for the repo (the dir holding data/raw).
+
+    Not just parents[1]: the Kaggle notebooks write these modules out to a
+    scratch directory at an arbitrary depth, and a hardcoded parent count puts
+    RAW somewhere that does not exist. Falls back to parents[1] off-repo, where
+    the Kaggle branch below takes over anyway.
+    """
+    for d in (start, *start.parents):
+        if (d / "data" / "raw" / "train.csv").is_file():
+            return d
+    return start.parents[0] if start.parents else start
+
+
+ROOT = _repo_root(Path(__file__).resolve().parent)
+
+# --- Kaggle -----------------------------------------------------------------
+# On Kaggle, ROOT is wherever the repo got attached (a read-only Dataset), which
+# is NOT where the competition CSVs live and NOT anywhere we may write. Both
+# have to be resolved at import time or every path below is wrong.
+# GDZ_KAGGLE_ROOT exists so the Kaggle branch is testable off Kaggle: point it
+# at a fake tree and everything below resolves there. Default is the real thing,
+# so behaviour on Kaggle is unchanged.
+KAGGLE_ROOT = Path(os.environ.get("GDZ_KAGGLE_ROOT", "/kaggle"))
+ON_KAGGLE = (KAGGLE_ROOT / "input").is_dir()
+
+
+def find_input(name, root=None):
+    """First existing copy of `name` under /kaggle/input, or None.
+
+    Kaggle derives a Dataset's mount path from its title, so the path cannot be
+    hardcoded and still survive someone renaming the upload. Search instead.
+    """
+    base = Path(root) if root is not None else KAGGLE_ROOT / "input"
+    if not base.is_dir():
+        return None
+    for pattern in (name, f"*/{name}", f"*/*/{name}"):
+        for hit in sorted(base.glob(pattern)):
+            if hit.is_file():
+                return hit
+    return None
+
+
+def _competition_dir():
+    """Directory holding train.csv / test.csv / sample_submission.csv.
+
+    Layouts seen in the wild: /kaggle/input/<slug>/ for most competitions,
+    /kaggle/input/competitions/<slug>/ for this one. Try both, then fall back to
+    a search keyed on train.csv + test.csv appearing together -- a Dataset that
+    happens to contain a stray train.csv should not win.
+    """
+    for d in (KAGGLE_ROOT / "input" / "competitions" / "grid-up-datathon",
+              KAGGLE_ROOT / "input" / "grid-up-datathon"):
+        if (d / "train.csv").is_file():
+            return d
+    hit = find_input("train.csv")
+    if hit is not None and (hit.parent / "test.csv").is_file():
+        return hit.parent
+    return None
+
+
+_COMP = _competition_dir() if ON_KAGGLE else None
+
+RAW = _COMP if _COMP is not None else ROOT / "data" / "raw"
+
+# /kaggle/input is read-only. Everything we generate goes to /kaggle/working.
+_WRITE_ROOT = (KAGGLE_ROOT / "working") if ON_KAGGLE else ROOT
+INTERIM = _WRITE_ROOT / "data" / "interim"
+PROCESSED = _WRITE_ROOT / "data" / "processed"
+MODELS = _WRITE_ROOT / "models"
+SUBS = _WRITE_ROOT / "submissions"
+FIGS = _WRITE_ROOT / "reports" / "figures"
 
 TRAIN_CSV = RAW / "train.csv"
 TEST_CSV = RAW / "test.csv"
 SAMPLE_SUB = RAW / "sample_submission.csv"
+
+if ON_KAGGLE and _COMP is None:
+    raise FileNotFoundError(
+        f"Competition data not found under {KAGGLE_ROOT / 'input'}. Attach the "
+        "'grid-up-datathon' competition to this notebook (Add Input -> "
+        "Competitions). Looked for train.csv + test.csv in the same directory."
+    )
 
 TARGET = "tuketim"
 ID = "tanim"
