@@ -17,3 +17,6 @@ reports/figures/*
 docs/
 CLAUDE.md
 NEXT-STEPS.md
+
+# --- notebook self-install scratch (verbatim copy of src/, see notebooks/_gen) ---
+notebooks/*/gdz_src/
