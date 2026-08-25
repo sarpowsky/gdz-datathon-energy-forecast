@@ -8,12 +8,26 @@ DTYPES = {ID: "string", "guc": "int32", "lokasyon": "string"}
 
 
 def _split_lokasyon(df):
+    """Parse 'İL>BÖLGE>İLÇE' into columns.
+
+    Depth is ragged: İzmir rows are 3-level ('İZMİR>METROPOL>KONAK'), Manisa
+    rows are 2-level ('MANİSA>KULA'). `expand=True` pads the short rows with
+    None on the RIGHT, so indexing the last positional column puts NA in `ilce`
+    for every Manisa row -- 27% of train -- and the district name lands in
+    `bolge` instead. Take the last NON-NULL part for `ilce`, and only treat the
+    middle part as a region when it actually exists.
+    """
     parts = df["lokasyon"].str.split(">", expand=True)
+    depth = df["lokasyon"].str.count(">").astype("int16") + 1
     df["il"] = parts[0].astype("string")
-    df["bolge"] = parts[1].astype("string") if parts.shape[1] > 1 else pd.NA
-    df["ilce"] = parts[parts.shape[1] - 1].astype("string")
-    # Some rows are "MANISA>GORDES" (2 levels), others 3. Keep depth as a feature.
-    df["lok_depth"] = df["lokasyon"].str.count(">").astype("int8") + 1
+    # ilce = last non-null part, positionally selected per row.
+    idx = (depth - 1).to_numpy()
+    arr = parts.to_numpy(dtype=object)
+    df["ilce"] = pd.Series(arr[np.arange(len(df)), idx], index=df.index).astype("string")
+    # bolge exists only at depth 3; NA at depth 2 rather than a duplicated ilce.
+    df["bolge"] = (parts[1].astype("string").where(depth >= 3)
+                   if parts.shape[1] > 1 else pd.Series(pd.NA, index=df.index, dtype="string"))
+    df["lok_depth"] = depth.astype("int8")
     return df
 
 
