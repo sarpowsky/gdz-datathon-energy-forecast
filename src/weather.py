@@ -73,6 +73,27 @@ DAILY_VARS = [
 ]
 CLIM_VARS = ["temperature_2m_mean", "temperature_2m_max"]
 
+# Agronomic block, fetched separately so adding it never re-downloads the
+# thermal panel above. WHY: district-level regressions show the Aegean summer
+# ramp tracks DRYNESS far better than heat -- corr(ramp, rain response) = -0.45
+# vs corr(ramp, cooling response) = +0.15. The hardest-ramping districts
+# (BEYDAG, KINIK, ALASEHIR, KIRAZ, SARUHANLI, TIRE) are the Kucuk Menderes and
+# Gediz irrigation basins; the flattest (GUZELBAHCE, BALCOVA, NARLIDERE) are
+# coastal-urban, where an AC-driven story would predict the opposite ordering.
+# So the physical driver of the horizon is irrigation pumping, and its
+# covariate is root-zone water, not temperature.
+AGRI_VARS = [
+    "et0_fao_evapotranspiration",      # FAO-56 reference evapotranspiration
+    "soil_moisture_0_to_100cm_mean",   # root zone -- what a pump actually chases
+    "vapour_pressure_deficit_max",     # atmospheric demand on the crop
+    "sunshine_duration",
+]
+# Normals for the agronomic block need the same fixed pre-competition baseline
+# as the thermal one, for the same reason (see CLIM_START).
+ACLIM_VARS = ["et0_fao_evapotranspiration", "precipitation_sum",
+              "soil_moisture_0_to_100cm_mean"]
+SMD_SCALE = 40.0   # see derive_agri(); puts w_smd on the same spread as w_cdd22
+
 RENAME = {
     "temperature_2m_max": "w_tmax",
     "temperature_2m_min": "w_tmin",
@@ -84,6 +105,10 @@ RENAME = {
     "shortwave_radiation_sum": "w_rad",
     "wind_speed_10m_max": "w_wind",
     "daylight_duration": "w_daylight",
+    "et0_fao_evapotranspiration": "w_et0",
+    "soil_moisture_0_to_100cm_mean": "w_sm",
+    "vapour_pressure_deficit_max": "w_vpd",
+    "sunshine_duration": "w_sun",
 }
 
 def _cache(name):
@@ -102,6 +127,8 @@ def _cache(name):
 
 DAILY_CACHE = _cache("weather_daily.parquet")
 CLIM_CACHE = _cache("weather_clim.parquet")
+AGRI_CACHE = _cache("weather_agri.parquet")
+AGRI_CLIM_CACHE = _cache("weather_agri_clim.parquet")
 
 # Open-Meteo's free tier meters by call *weight* (locations x days x variables),
 # not by call count, so a few fat requests trip the limiter faster than many
@@ -216,6 +243,94 @@ def build_climatology(clim):
     return pd.concat(sm, ignore_index=True)
 
 
+def build_agri_climatology(clim):
+    """Per (district, day-of-year) normal ET0 / rain / root-zone moisture.
+
+    Also returns a per-district `w_sm_ref`: the 90th percentile of root-zone
+    soil moisture over 2015-2024, used as a field-capacity proxy so a deficit
+    can be expressed as "how far below a full profile is this soil today".
+    Percentile rather than max, because a single saturated flood day is not
+    field capacity.
+    """
+    c = clim.copy()
+    c["doy"] = c[DATE].dt.dayofyear.clip(upper=365)
+    cols = ["w_et0", "w_precip", "w_sm"]
+    norm = c.groupby(["ilce", "doy"], observed=True)[cols].mean().reset_index()
+    sm = []
+    for ilce, g in norm.groupby("ilce", observed=True):
+        g = g.sort_values("doy")
+        tripled = pd.concat([g, g, g], ignore_index=True)
+        r = tripled[cols].rolling(15, center=True, min_periods=1).mean()
+        mid = r.iloc[len(g):2 * len(g)].reset_index(drop=True)
+        out = pd.DataFrame({"ilce": ilce, "doy": g["doy"].to_numpy()})
+        for col in cols:
+            out[f"{col}_norm"] = mid[col].to_numpy()
+        sm.append(out)
+    norm = pd.concat(sm, ignore_index=True)
+    ref = (c.groupby("ilce", observed=True)["w_sm"].quantile(0.90)
+             .rename("w_sm_ref").reset_index())
+    return norm.merge(ref, on="ilce", how="left")
+
+
+def derive_agri(w, agri_norm):
+    """Irrigation-demand covariates. Pure functions of (ilce, tarih).
+
+    The framing mirrors the degree-day block above and for the same reason: a
+    per-meter beta multiplied by an ABSOLUTE seasonal quantity double-counts
+    the season, because `naive_log` already encodes the usual level for the
+    time of year. So each driver ships with an `_excess` twin measured against
+    the 2015-2024 normal, and that is the term the uplift uses.
+    """
+    w = w.sort_values(["ilce", DATE]).reset_index(drop=True)
+    w["doy"] = w[DATE].dt.dayofyear.clip(upper=365)
+    w = w.merge(agri_norm, on=["ilce", "doy"], how="left")
+
+    # --- root-zone deficit: how far below a full profile the soil sits ------
+    # SMD_SCALE only sets the units of the driver. features.py fits a per-meter
+    # slope on it and multiplies that slope back by the same column, so the
+    # product is scale-free -- but BETA_SHRINK_LAMBDA and the beta clips are
+    # NOT, and there is one of each shared across all drivers. Scaling here so
+    # std(w_smd) ~= std(w_cdd22) (0.074 m3/m3 * 40 = 2.96 vs 2.81) is what lets
+    # those constants keep a single meaning. Raw volumetric units would put the
+    # shrinkage weight ss/(ss+30) near zero and collapse every meter onto its
+    # group slope.
+    w["w_smd"] = (w["w_sm_ref"] - w["w_sm"]).clip(lower=0) * SMD_SCALE
+    w["w_smd_norm"] = (w["w_sm_ref"] - w["w_sm_norm"]).clip(lower=0) * SMD_SCALE
+    w["w_smd_excess"] = w["w_smd"] - w["w_smd_norm"]
+    w["w_sm_anom"] = w["w_sm"] - w["w_sm_norm"]
+
+    # --- water balance: what the crop lost minus what the sky returned ------
+    g = w.groupby("ilce", observed=True)
+    need = w["w_et0"] - w["w_precip"]
+    need_norm = w["w_et0_norm"] - w["w_precip_norm"]
+    for win in (7, 30, 60):
+        w[f"w_wdef{win}"] = (need.groupby(w["ilce"], observed=True)
+                             .transform(lambda s, win=win:
+                                        s.rolling(win, min_periods=1).sum())
+                             .clip(lower=0))
+        w[f"w_wdef{win}_norm"] = (need_norm.groupby(w["ilce"], observed=True)
+                                  .transform(lambda s, win=win:
+                                             s.rolling(win, min_periods=1).sum())
+                                  .clip(lower=0))
+        w[f"w_wdef{win}_excess"] = w[f"w_wdef{win}"] - w[f"w_wdef{win}_norm"]
+        w = w.drop(columns=[f"w_wdef{win}_norm"])
+
+    for col in ("w_et0", "w_vpd"):
+        for win in (7, 30):
+            w[f"{col}_{win}d"] = g[col].transform(
+                lambda s, win=win: s.rolling(win, min_periods=1).mean())
+    w["w_et0_anom"] = w["w_et0"] - w["w_et0_norm"]
+
+    # --- dry spell: consecutive days under 1 mm -----------------------------
+    dry = (w["w_precip"] < 1.0)
+    blocks = (~dry).groupby(w["ilce"], observed=True).cumsum()
+    w["w_dry_run"] = dry.groupby([w["ilce"], blocks]).cumsum().astype("int16")
+
+    w["w_sun"] = w["w_sun"] / 3600.0
+    return w.drop(columns=["doy", "w_et0_norm", "w_precip_norm", "w_sm_norm",
+                           "w_sm_ref", "w_smd_norm"])
+
+
 # ---------------------------------------------------------------- derived
 def derive(daily, clim_norm):
     """Add degree-days, thermal-inertia windows, heatwave runs, anomalies.
@@ -306,9 +421,18 @@ def load(rebuild=False):
             "          weather.build() -- it downloads in ~7 min. Or attach the two\n"
             "          parquet files as a Dataset; they are found automatically."
         )
+    if not AGRI_CACHE.exists() or not AGRI_CLIM_CACHE.exists():
+        raise FileNotFoundError(
+            f"{AGRI_CACHE.name} / {AGRI_CLIM_CACHE.name} missing.\n"
+            "  local : run `.venv/bin/python src/weather.py` to download them.\n"
+            "  Kaggle: attach them alongside the thermal panels."
+        )
     daily = pd.read_parquet(DAILY_CACHE)
     clim = pd.read_parquet(CLIM_CACHE)
-    _CACHE = derive(daily, clim)
+    w = derive(daily, clim)
+    agri = pd.read_parquet(AGRI_CACHE)
+    w = w.merge(agri, on=["ilce", DATE], how="left")
+    _CACHE = derive_agri(w, pd.read_parquet(AGRI_CLIM_CACHE))
     columns(_CACHE)
     return _CACHE
 
@@ -331,6 +455,17 @@ def build(force=False):
         norm = build_climatology(c)
         norm.to_parquet(CLIM_CACHE, index=False)
         print(f"  -> {CLIM_CACHE}  {norm.shape}")
+    if force or not AGRI_CACHE.exists():
+        print(f"Fetching agronomic daily {MODEL_START} -> {MODEL_END}")
+        a = fetch(MODEL_START, MODEL_END, AGRI_VARS, label="agri")
+        a.to_parquet(AGRI_CACHE, index=False)
+        print(f"  -> {AGRI_CACHE}  {a.shape}")
+    if force or not AGRI_CLIM_CACHE.exists():
+        print(f"Fetching agronomic climatology {CLIM_START} -> {CLIM_END}")
+        ac = fetch(CLIM_START, CLIM_END, ACLIM_VARS, label="aclim")
+        anorm = build_agri_climatology(ac)
+        anorm.to_parquet(AGRI_CLIM_CACHE, index=False)
+        print(f"  -> {AGRI_CLIM_CACHE}  {anorm.shape}")
     return load(rebuild=True)
 
 

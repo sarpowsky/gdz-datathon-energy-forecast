@@ -75,29 +75,47 @@ def main(path):
     wx = wx.assign(y=wx[DATE].dt.year, m=wx[DATE].dt.month)
     s = wx[wx["m"].between(4, 7)]
     cdd = s.groupby(["y", "m"])["w_cdd22"].mean().unstack(0)
+    # Root-zone dryness, the OTHER driver -- and on this dataset the bigger one.
+    # District regressions put corr(summer ramp, rain response) at -0.45 against
+    # +0.15 for the cooling response, and Apr-Jul 2026 was not merely 1.3C
+    # cooler than 2025, it was far wetter (dry-run 7.6 d vs 17.8 d). Adjusting
+    # for temperature alone therefore sets the 2026 expectation too HIGH and
+    # manufactures an under-ramp that is really just a wet year.
+    smd = s.groupby(["y", "m"])["w_smd"].mean().unstack(0)
 
-    # Typical cooling sensitivity actually fitted at the real cutoff, so the
-    # adjustment uses this model's own coefficient rather than a guess.
+    # Typical sensitivities actually fitted at the real cutoff, so the
+    # adjustment uses this model's own coefficients rather than a guess.
     cut = pd.Timestamp(TRAIN_END)
     beta = F.weather_betas(tr[tr[DATE] <= cut], wx, "m", keys=(ID,))
-    b = float(beta["m_cdd_beta"].median())
+    # MEAN, not median. The profiles compared below are means of log
+    # consumption across meters, so the matching aggregate sensitivity is the
+    # mean per-meter slope. It matters for the dryness driver specifically:
+    # its distribution straddles zero -- coastal-urban meters run NEGATIVE
+    # (mean -0.014), irrigation-basin meters positive (+0.020) -- so the median
+    # is ~0.0000 and would silently switch the whole adjustment off.
+    b = float(beta["m_cdd_beta"].mean())
+    b_dry = float(beta["m_dry_beta"].mean())
 
     print(f"Reference: Apr-Jul 2025 actuals, {len(_stable_meters(ref)):,} meters "
           f"present all 4 months")
     print(f"Predicted: {len(_stable_meters(te) & warm):,} warm test meters "
           f"present all 4 months")
-    print(f"Median fitted cooling beta at {cut.date()}: {b:.4f} log-kWh per CDD\n")
+    print(f"Mean fitted cooling beta at {cut.date()}: {b:.4f} log-kWh per CDD")
+    print(f"Mean fitted dryness beta at {cut.date()}: {b_dry:.4f} log-kWh per "
+          f"unit root-zone deficit\n")
 
     rows = []
     for m in (4, 5, 6, 7):
         d_cdd = cdd.loc[m, 2026] - cdd.loc[m, 2025]
+        d_smd = smd.loc[m, 2026] - smd.loc[m, 2025]
         rows.append({
             "month": m,
-            "cdd_2025": cdd.loc[m, 2025],
-            "cdd_2026": cdd.loc[m, 2026],
             "d_cdd": d_cdd,
+            "d_smd": d_smd,
+            "adj_heat": b * d_cdd,
+            "adj_dry": b_dry * d_smd,
             "log_actual_2025": la[m],
-            "log_expected_2026": la[m] + b * d_cdd,
+            "log_expected_2026": la[m] + b * d_cdd + b_dry * d_smd,
             "log_pred_2026": lp[m],
         })
     t = pd.DataFrame(rows).set_index("month")
@@ -113,8 +131,13 @@ def main(path):
     print(f"  2026 expected (weather-adj): {ramp_e:+.3f}  (x{np.exp(ramp_e):.2f})")
     print(f"  2026 predicted             : {ramp_p:+.3f}  (x{np.exp(ramp_p):.2f})")
     print(f"  shortfall vs expectation   : {ramp_p - ramp_e:+.3f} log units")
+    heat = b * ((cdd.loc[7, 2026] - cdd.loc[7, 2025])
+                - (cdd.loc[5, 2026] - cdd.loc[5, 2025]))
+    dry = b_dry * ((smd.loc[7, 2026] - smd.loc[7, 2025])
+                   - (smd.loc[5, 2026] - smd.loc[5, 2025]))
     print(f"  (of the {ramp_a - ramp_p:+.3f} gap against raw 2025, "
-          f"{ramp_a - ramp_e:+.3f} is explained by 2026 being cooler)")
+          f"{ramp_a - ramp_e:+.3f} is weather: {-heat:+.3f} cooler, "
+          f"{-dry:+.3f} wetter)")
 
     short = ramp_e - ramp_p
     if short > 0.15:

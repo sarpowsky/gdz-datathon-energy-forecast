@@ -158,8 +158,38 @@ def meter_features(hist, cutoff):
 # kWh per degree-day). They are applied to the EXCESS column when correcting
 # `naive_log`, because that baseline already contains the normal seasonal
 # shape -- see the note in weather.derive().
-DRIVERS = {"cdd": "w_cdd22", "hdd": "w_hdd18"}
-EXCESS = {"cdd": "w_cdd_excess", "hdd": "w_hdd_excess"}
+# Each driver is (absolute column, departure-from-normal column). `dry` is the
+# root-zone water deficit: district regressions put the Aegean summer ramp on
+# irrigation pumping rather than air conditioning (weather.py, AGRI_VARS), so
+# the meter needs a measured response to soil dryness the same way it has one
+# to degree-days. `w_smd` is pre-scaled in weather.py to CDD-like dispersion so
+# BETA_SHRINK_LAMBDA and the clips below keep one meaning across all drivers.
+DRIVERS = {"cdd": "w_cdd22", "hdd": "w_hdd18", "dry": "w_smd"}
+EXCESS = {"cdd": "w_cdd_excess", "hdd": "w_hdd_excess", "dry": "w_smd_excess"}
+
+# Shrinkage of the per-meter slope toward its group estimate, weighted by the
+# driver variance mass `ss` actually observed for that meter:
+#     w = ss / (ss + LAMBDA);  est = w * own_slope + (1 - w) * group_slope
+# LAMBDA is in ss units (a meter with ss == LAMBDA keeps half its own slope).
+# The clips keep near-degenerate fits from proposing physically absurd
+# responses; see NEXT-STEPS.md for the calibration measurements.
+BETA_SHRINK_LAMBDA = 30.0
+BETA_RAW_CLIP = (-1.0, 2.0)
+BETA_EST_CLIP = (-0.4, 0.8)
+
+
+def _ols_components(df, keys, x, y):
+    """Per-group OLS ingredients: n, ss (driver variance mass), raw slope."""
+    d = df[list(keys) + [x, y]].dropna()
+    d = d.assign(_xy=d[x] * d[y], _xx=d[x] * d[x])
+    a = d.groupby(list(keys), observed=True).agg(
+        n=(x, "size"), sx=(x, "sum"), sy=(y, "sum"),
+        sxy=("_xy", "sum"), sxx=("_xx", "sum"),
+    )
+    cov = a["sxy"] - a["sx"] * a["sy"] / a["n"]
+    a["ss"] = a["sxx"] - a["sx"] ** 2 / a["n"]
+    a["slope"] = cov / a["ss"].replace(0, np.nan)
+    return a[["n", "ss", "slope"]]
 
 
 def _ols_slope(df, keys, x, y, min_n=45, min_var=0.5):
@@ -169,23 +199,17 @@ def _ols_slope(df, keys, x, y, min_n=45, min_var=0.5):
     (a meter whose history is all winter has no cooling response to measure).
     NaN is the signal for the hierarchical fallback in build().
     """
-    d = df[list(keys) + [x, y]].dropna()
-    d = d.assign(_xy=d[x] * d[y], _xx=d[x] * d[x])
-    a = d.groupby(list(keys), observed=True).agg(
-        n=(x, "size"), sx=(x, "sum"), sy=(y, "sum"),
-        sxy=("_xy", "sum"), sxx=("_xx", "sum"),
-    )
-    cov = a["sxy"] - a["sx"] * a["sy"] / a["n"]
-    ss = a["sxx"] - a["sx"] ** 2 / a["n"]
-    slope = cov / ss.replace(0, np.nan)
-    ok = (a["n"] >= min_n) & (ss / a["n"] >= min_var)
-    return slope.where(ok)
+    a = _ols_components(df, keys, x, y)
+    ok = (a["n"] >= min_n) & (a["ss"] / a["n"] >= min_var)
+    return a["slope"].where(ok)
 
 
-def weather_betas(hist, wx, prefix, keys=(ID,), min_n=45):
+def weather_betas(hist, wx, prefix, keys=(ID,), min_n=45, components=False):
     """Per-group sensitivity of log consumption to cooling/heating degree-days.
 
     hist must already be restricted to <= cutoff by the caller.
+    components=True additionally returns the ungated raw slope and its driver
+    variance mass `ss` per driver -- the ingredients for shrinkage in build().
     """
     cols = list(dict.fromkeys(list(keys) + ["ilce", DATE, TARGET]))
     h = hist[[c for c in cols if c in hist.columns]].copy()
@@ -195,12 +219,67 @@ def weather_betas(hist, wx, prefix, keys=(ID,), min_n=45):
 
     out = None
     for name, driver in DRIVERS.items():
-        s = _ols_slope(h, keys, driver, LOG, min_n=min_n).rename(f"{prefix}_{name}_beta")
-        out = s.to_frame() if out is None else out.join(s, how="outer")
+        a = _ols_components(h, keys, driver, LOG)
+        ok = (a["n"] >= min_n) & (a["ss"] / a["n"] >= 0.5)
+        s = a["slope"].where(ok).rename(f"{prefix}_{name}_beta").to_frame()
+        if components:
+            s[f"{prefix}_{name}_slope_raw"] = a["slope"]
+            s[f"{prefix}_{name}_ss"] = a["ss"]
+        out = s if out is None else out.join(s, how="outer")
     return out.reset_index()
 
 
 # --------------------------------------------------- hierarchy / cold start
+# Nested (parent-anchored) empirical-Bayes shrinkage.
+#
+# The flat `g_*` tables below each shrink a group mean toward the GLOBAL prior.
+# For a warm meter that is harmless -- `m_lt_mean` dominates anyway. For a cold
+# meter it is the whole prediction, and it is measurably wrong: `tanim_p6`
+# groups have a median of 3 meters, so k=10 pulls them ~77% of the way back to
+# the global mean, and conditioning on p6 destroys the `guc` signal instead of
+# refining it. Measured out-of-sample on genuinely-cold meters at five cutoffs,
+# the shipped fallback chain explains R^2=0.040 of their log level; `guc` alone
+# explains 0.138. The EDA's R^2=0.594 for p6+guc was in-sample on WARM meters
+# with >=30 observations and does not transfer.
+#
+# The fix is to shrink each level toward its PARENT's estimate rather than the
+# global mean, so a sparse p6 group falls back to its (ilce, guc) cell instead
+# of to the grand mean. Same five cutoffs: R^2=0.151, and it wins on every one.
+# k values sit on a broad plateau (see docs/EDA-FINDINGS.md), so they are not
+# finely tuned.
+NEST_LAYERS = [(("guc",), 10.0), (("ilce", "guc"), 40.0), (("tanim_p6",), 40.0)]
+
+
+def nested_prior(per_meter, prior, layers=NEST_LAYERS):
+    """Fit the nested hierarchy; return [(keys, adjustment_table), ...].
+
+    Each layer regresses the residual left by its parent onto its own grouping
+    and shrinks that residual by n/(n+k). Applying the layers in order and
+    summing reconstructs the level estimate. `per_meter` must be built from
+    history only, so this inherits the cutoff guarantee of its caller.
+    """
+    fitted = np.full(len(per_meter), float(prior))
+    tables = []
+    for keys, k in layers:
+        keys = list(keys)
+        g = (per_meter.assign(_r=per_meter["lvl"].to_numpy() - fitted)
+             .groupby(keys, observed=True)["_r"].agg(["mean", "size"]))
+        adj = (g["mean"] * g["size"] / (g["size"] + k)).rename("_adj").reset_index()
+        fitted = fitted + (per_meter[keys].merge(adj, on=keys, how="left")["_adj"]
+                           .fillna(0.0).to_numpy())
+        tables.append((keys, adj))
+    return tables
+
+
+def apply_nested(X, tables, prior):
+    """Sum the fitted layer adjustments onto the global prior for each row."""
+    est = np.full(len(X), float(prior))
+    for keys, adj in tables:
+        est = est + (X[keys].merge(adj, on=keys, how="left")["_adj"]
+                     .fillna(0.0).to_numpy())
+    return est
+
+
 def group_features(hist, meta, cutoff):
     """Smoothed group means of log level, from history only (no leakage:
     every value is strictly prior to the cutoff)."""
@@ -219,6 +298,22 @@ def group_features(hist, meta, cutoff):
         agg[f"{name}_n"] = agg["size"]
         tables[keys] = agg[[name, f"{name}_n"]].reset_index()
 
+    # Unsmoothed sibling statistics at the two strongest prefix levels. The
+    # k=10 smoothing above pulls a 3-meter prefix group most of the way to the
+    # global prior -- erasing exactly the signal a cold meter needs (EDA: 93.3%
+    # of cold meters share a p6 prefix; p6+guc explains R^2=0.59 of log level).
+    # Median resists one giant sibling; std says how trustworthy the group
+    # prior is; the mean log rating lets the model rescale a meter that is
+    # rated far above or below its siblings.
+    per_meter["lguc"] = np.log1p(per_meter["guc"])
+    for keys in (("tanim_p6",), ("tanim_p5",)):
+        name = "g_" + "_".join(keys)
+        sib = per_meter.groupby(list(keys), observed=True).agg(
+            **{f"{name}_med": ("lvl", "median"),
+               f"{name}_std": ("lvl", "std"),
+               f"{name}_lguc": ("lguc", "mean")}).reset_index()
+        tables[keys] = tables[keys].merge(sib, on=list(keys), how="left")
+
     # group x month seasonal index -- lets cold meters inherit the summer ramp
     hm = h.assign(month=h[DATE].dt.month)
     base = hm.groupby(ID, observed=True)[LOG].mean().rename("_b")
@@ -233,7 +328,8 @@ def group_features(hist, meta, cutoff):
         t = hm.groupby(list(keys) + ["month"], observed=True)["dev"].mean().rename(name)
         seas[keys] = t.reset_index()
     glob = hm.groupby("month")["dev"].mean().rename("s_global").reset_index()
-    return tables, seas, glob, prior
+    nest = nested_prior(per_meter, prior)
+    return tables, seas, glob, prior, nest
 
 
 META_COLS = [ID, "guc", "lokasyon", "il", "bolge", "ilce", "lok_depth",
@@ -271,8 +367,8 @@ def build(hist, frame, cutoff, meta=None, wx=None, cal=None):
     wx = W.load() if wx is None else wx
 
     mf, month_prof, dow_prof = meter_features(hist, cutoff)
-    tables, seas, glob, prior = group_features(hist, meta, cutoff)
-    mbeta = weather_betas(hist, wx, "m", keys=(ID,))
+    tables, seas, glob, prior, nest = group_features(hist, meta, cutoff)
+    mbeta = weather_betas(hist, wx, "m", keys=(ID,), components=True)
 
     X = frame.copy()
     X = add_calendar(X, cutoff, cal)
@@ -298,10 +394,20 @@ def build(hist, frame, cutoff, meta=None, wx=None, cal=None):
 
     X["is_cold"] = X["m_lt_mean"].isna().astype("int8")
     X["log_guc"] = np.log1p(X["guc"])
+    # rating offset from the p6 siblings: a meter rated 4x its group's typical
+    # transformer should not inherit the group level unadjusted
+    X["d_lguc_p6"] = X["log_guc"] - X["g_tanim_p6_lguc"]
 
-    # Best available level estimate, falling back down the hierarchy.
+    # Parent-anchored hierarchy estimate. Defined for every row -- each layer
+    # contributes 0 where the group is unseen -- so it needs no fallback chain
+    # of its own, and it is what a cold meter's prediction now rests on.
+    X["g_nested"] = apply_nested(X, nest, prior)
+
+    # Best available level estimate. The nested estimate leads; the old flat
+    # chain stays behind it purely as a backstop, since `g_nested` is never NaN.
     fallback = (
-        X["g_tanim_p6_guc"]
+        X["g_nested"]
+        .fillna(X["g_tanim_p6_guc"])
         .fillna(X["g_tanim_p6"])
         .fillna(X["g_tanim_p5"])
         .fillna(X["g_ilce_guc"])
@@ -327,10 +433,19 @@ def build(hist, frame, cutoff, meta=None, wx=None, cal=None):
     # 140-column frame and pandas rightly complains.
     derived = {}
     for name in DRIVERS:
-        est = X[f"m_{name}_beta"]
+        group_est = X[f"m_{name}_beta"] * np.nan  # start all-NaN, walk the chain
         for keys in BETA_FALLBACK:
-            est = est.fillna(X[f"g_{'_'.join(keys)}_{name}_beta"])
-        est = est.fillna(0.0)
+            group_est = group_est.fillna(X[f"g_{'_'.join(keys)}_{name}_beta"])
+        group_est = group_est.fillna(0.0)
+        # Precision-weighted shrinkage instead of the old hard gate: a meter
+        # with any measured driver variance keeps a share of its OWN slope
+        # proportional to that variance mass, the rest coming from its group.
+        # The old gate (min_n=45, min_var=0.5) left 47% of meters on the pure
+        # group estimate, which attenuates the summer ramp they must climb.
+        raw = X[f"m_{name}_slope_raw"].clip(*BETA_RAW_CLIP)
+        w = X[f"m_{name}_ss"] / (X[f"m_{name}_ss"] + BETA_SHRINK_LAMBDA)
+        est = (w * raw + (1 - w) * group_est).where(raw.notna(), group_est)
+        est = est.clip(*BETA_EST_CLIP)
         derived[f"{name}_beta_est"] = est
         # absolute response -- informative in its own right, especially for
         # cold meters whose seas_dev is only a coarse group fallback
@@ -343,6 +458,8 @@ def build(hist, frame, cutoff, meta=None, wx=None, cal=None):
     # alongside `naive_log` in train.py as the reference the model must beat.
     derived["naive_log_wx"] = (X["naive_log"] + derived["cdd_uplift"]
                                + derived["hdd_uplift"])
+    # the shrinkage ingredients are consumed above, not model features
+    X = X.drop(columns=[f"m_{n}_{s}" for n in DRIVERS for s in ("slope_raw", "ss")])
     X = pd.concat([X, pd.DataFrame(derived, index=X.index)], axis=1)
 
     for c in CAT_COLS:
@@ -359,6 +476,30 @@ DROP = [ID, DATE, TARGET, "id", LOG, "cutoff"]
 EXTERNAL_PREFIXES = ("w_", "c_")
 EXTERNAL_MARKERS = ("_beta", "_uplift", "_response", "naive_log_wx")
 
+# The agronomic block added on 2026-08-27 (root-zone moisture, ET0, water
+# deficit, VPD, sunshine) and the `dry` response it enables. Split out so
+# `--features noagri` can measure what it bought on its own, rather than
+# lumping it in with the thermal weather that was already there.
+# "w_sm" deliberately covers w_sm, w_smd, w_smd_excess and w_sm_anom in one
+# prefix. Listing the derived names individually let the RAW column w_sm slip
+# through the control arm, which is how a "no agronomy" baseline ended up with
+# 153 features instead of 152 and failed to reproduce the pre-agronomy result.
+AGRI_PREFIXES = ("w_et0", "w_vpd", "w_sun", "w_sm", "w_wdef", "w_dry_run")
+AGRI_MARKERS = ("dry_beta", "dry_response", "dry_uplift", "_dry_beta")
+# The bulk atmospheric-demand covariates, as distinct from the root-zone
+# dryness the per-meter response is actually fitted on. `--features agrilite`
+# keeps the response chain and drops these, to test whether the block earns
+# its width or merely dilutes feature_fraction.
+AGRI_BULK_PREFIXES = ("w_et0", "w_vpd", "w_sun", "w_wdef", "w_dry_run")
+
+
+def is_agri(col):
+    return col.startswith(AGRI_PREFIXES) or any(m in col for m in AGRI_MARKERS)
+
+
+def is_agri_bulk(col):
+    return col.startswith(AGRI_BULK_PREFIXES)
+
 
 def is_external(col):
     return (col.startswith(EXTERNAL_PREFIXES)
@@ -366,7 +507,7 @@ def is_external(col):
 
 
 def feature_columns(X, mode="all"):
-    """mode='all' -> everything; mode='base' -> pre-external-data columns only.
+    """mode='all' | 'base' (no external at all) | 'noagri' (external, no agronomy).
 
     The 'base' arm reproduces the feature set as it stood before weather.py and
     calendar_tr.py existed, so `train.py --features base` measures the external
@@ -375,6 +516,10 @@ def feature_columns(X, mode="all"):
     cols = [c for c in X.columns if c not in DROP]
     if mode == "base":
         cols = [c for c in cols if not is_external(c)]
+    elif mode == "noagri":
+        cols = [c for c in cols if not is_agri(c)]
+    elif mode == "agrilite":
+        cols = [c for c in cols if not is_agri_bulk(c)]
     elif mode != "all":
         raise ValueError(f"unknown feature mode {mode!r}")
     return cols

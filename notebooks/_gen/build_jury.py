@@ -22,7 +22,7 @@ geçmişe bakarak tahmin ediyoruz. Metrik: **RMSLE**.
 
 ---
 
-### Çözümü şekillendiren dört karar
+### Çözümü şekillendiren beş karar
 
 1. **`log1p` uzayında, L2 amaç fonksiyonuyla modelle.** RMSLE zaten `log1p`
    üzerinde alınmış L2'dir; dolayısıyla bu seçim yarışma metriğini yaklaşık
@@ -36,6 +36,16 @@ geçmişe bakarak tahmin ediyoruz. Metrik: **RMSLE**.
 4. **Yaz rampasını modele ekstrapole ettirmek yerine dış hava durumu verisiyle
    veriyoruz.** Yarışma kurallarının gerektirdiği gibi kaynakça bölümünde
    beyan edildi.
+5. **Ege'de yaz rampasını klima değil sulama sürüyor.** İlçe bazında ölçtük:
+   rampanın büyüklüğü kuraklık tepkisiyle −0,45, soğutma tepkisiyle yalnızca
+   +0,15 korelasyonlu. En dik rampalı ilçeler Küçük Menderes ve Gediz sulama
+   ovaları; en düz olanlar sahil-kentsel İzmir — klima hikâyesi tam tersini
+   söylerdi. Sürücü olarak kök bölgesi toprak nemi eklendi (§4b).
+
+Bir de **ölçtüğümüz ama göndermediğimiz** bir karar var: log uzayında
+`0,7·model + 0,3·naif` karışımı. Üç fold'un ikisi onu onaylıyordu; liderlik
+tablosu reddetti. Neden yanıldığımızı ve bunun doğrulama tasarımı hakkında ne
+öğrettiğini §7b'de anlatıyoruz, çünkü bu çözümdeki en öğretici tek ölçüm.
 
 Aşağıdaki her sayı `src/` altındaki betiklerle yeniden üretilebilir; komutlar
 ilgili sonucun yanında verilmiştir.
@@ -53,7 +63,7 @@ Depo içinden çalıştırıldığında gömülü kopya değil gerçek `src/` ku
 yerelde denerken bayat kod test etmemek için. Hangisinin yüklendiği basılıyor.
 """))
 
-_install, _mods, _nbytes = install_source(NEEDS)
+_install, _mods, _nbytes = install_source(NEEDS, weather=False)
 cells.append(code(_install))
 
 cells.append(code(r"""
@@ -195,9 +205,9 @@ büyüyor ve 1.278 soğuk trafo tam olarak 2026-05-11'de tek partide devreye
 giriyor. Hiç geçmişleri yok, dolayısıyla onlar için bütün `m_*` öznitelikleri
 boş ve sıcak satırların kabaca iki katı hata taşıyorlar.
 
-Kaldıraç `tanim`'ın kendisi. Bu tanımlayıcı bir dağıtım merkezi/fider
-hiyerarşisi kodluyor ve önekleri bir trafonun seviyesini, akla ilk gelen meta
-verilerden çok daha iyi öngörüyor:
+İlk kaldıraç olarak `tanim`'ın kendisini aldık. Bu tanımlayıcı bir dağıtım
+merkezi/fider hiyerarşisi kodluyor ve önekleri bir trafonun seviyesini, akla
+ilk gelen meta verilerden çok daha iyi öngörüyor gibi görünüyordu:
 
 | öznitelikler | trafo bazlı log seviye üzerinde R² |
 |---|---|
@@ -206,10 +216,56 @@ verilerden çok daha iyi öngörüyor:
 | `guc` + `lokasyon` | 0,321 |
 | **`tanim[:6]` + `guc`** | **0,594** |
 
-Üstelik *elimizde var*: soğuk trafoların %93,3'ü bir eğitim trafosuyla 6
-karakterlik önek paylaşıyor. Böylece soğuk bir trafo, önek grubundan düzleştirilmiş
-bir seviye devralıyor; eşleşme bulunana kadar hiyerarşide aşağı iniyor
-(`tanim[:6]+guc` → `tanim[:6]` → `tanim[:5]` → `ilce+guc` → `guc` → genel).
+### Bu tabloyu sonradan ölçtük ve yanlış soruyu yanıtladığı ortaya çıktı
+
+Yukarıdaki R² **örneklem içi** ve **≥30 gözlemi olan SICAK trafolar** üzerinde.
+Yani "seviyesini zaten bildiğim trafoları önek ne kadar iyi ayırıyor" sorusunu
+yanıtlıyor. Soğuk başlangıcın sorduğu soru bu değil: *hiç görmediğim* bir
+trafoyu ne kadar iyi kestiriyor?
+
+Doğru ölçüm — grup ortalamalarını yalnızca geçmişten kur, sonraki 122 günün
+**gerçekten soğuk** trafolarında puanla, beş ayrı kesimde:
+
+| tahminci (geçmişten kurulmuş, örneklem dışı puanlanmış) | R² |
+|---|---|
+| **tek başına `guc`, düzleştirilmiş** | **0,138** |
+| `ilce` + `guc` | 0,090 |
+| `tanim_p6` + `guc` — `lvl_est`'in fiilen kullandığı | 0,031 |
+| tek başına `tanim_p6` | 0,028 |
+| `tanim_p7` | −0,001 |
+| `tanim_p6`, düzleştirmesiz | −0,154 |
+
+Önek hiyerarşisi örneklem dışında en **zayıf** sinyal, en güçlüsü değil;
+düzleştirmesiz hâliyle genel ortalamayı tahmin etmekten bile kötü. İki sebep:
+bir `tanim_p6` grubunda ortanca **3** trafo var, ve p6'ya koşullanmak `guc`
+sinyalini rafine etmek yerine **yok ediyor** — çünkü k=10 düzleştirme minik
+grubu kendi `guc` hücresine değil, **küresel** ortalamaya geri çekiyor.
+
+Daha derin önek de kurtarmıyor: p7'nin 2.083 grubunda ortanca büyüklük 1, yani
+örneklem içi R²=0,591 saf ezber, örneklem dışı soğuk R²'si −0,001 ve soğuk
+kapsaması %70'e düşüyor.
+
+### Düzeltme: ebeveyne çapalı (iç içe) ampirik-Bayes daraltma
+
+Her düzeyi küresel ortalamaya değil **bir üst düzeyin tahminine** çekiyoruz, ki
+seyrek bir p6 grubu genel ortalamaya değil kendi (`ilce`, `guc`) hücresine
+düşsün:
+
+`guc` (k=10) → `ilce×guc` (k=40) → `tanim_p6` (k=40)
+
+| | örneklem dışı soğuk R² | birincil fold'da soğuk satır RMSLE |
+|---|---|---|
+| eski düz zincir | 0,040 | 1,9332 |
+| **iç içe daraltma** | **0,151** | **1,8487** |
+
+Beş kesimin beşinde de kazanıyor ve k değerleri geniş bir platoda oturuyor,
+yani sabitler aşırı ayarlanmış değil. Bu, jüriye anlatmaya değer bir ders:
+projenin en çok alıntılanan EDA bulgusu, kendi kullanım amacında ölçülünce
+ayakta kalmadı.
+
+Ayrıca p6/p5 düzeyinde *düzleştirilmemiş* kardeş istatistikleri de ekli:
+kardeş seviyelerinin medyanı, yayılımı ve trafonun kendi gücünün kardeş
+ortalamasından sapması.
 """))
 
 cells.append(code(r"""
@@ -232,8 +288,11 @@ cells.append(md(r"""
 eğiminin tam üzerinden geçiyor ve modelin bu aralıkta hiçbir gözlemi yok —
 rampayı `doy_sin/doy_cos` ile trafo bazlı ay profilinden ekstrapole etmek zorunda.
 
-**Gözlem.** Bu rampanın fiziksel sebebi sıcaklık ve sıcaklık *ufkun her günü için
-ölçülebilir durumda*. O halde ekstrapolasyonu bırakıp sürücüyü doğrudan verelim.
+**Gözlem.** Rampanın fiziksel bir sebebi var ve o sebep *ufkun her günü için
+ölçülebilir durumda*. O halde ekstrapolasyonu bırakıp sürücüyü doğrudan
+verelim. İlk aldığımız sürücü sıcaklıktı; aşağıdaki grafik neden makul
+göründüğünü gösteriyor. §4b, ölçtüğümüzde bunun hikâyenin yalnızca küçük
+kısmı olduğunu anlatıyor.
 """))
 
 cells.append(code(r"""
@@ -262,6 +321,93 @@ axes[1].set_xticks(mo); axes[1].set_xticklabels(names)
 for ax in axes:
     viz.clean_y(ax)
 plt.show()
+"""))
+
+cells.append(md(r"""
+## 4b. Ölçtük: rampa klimadan değil, sulamadan geliyor
+
+Yukarıdaki grafik ikna edici görünüyor — tüketim tırmanıyor, CDD22 tırmanıyor.
+Ama iki eğrinin birlikte yükselmesi, birinin diğerini *sürüklediğini* göstermez;
+ikisi de yaz olduğu için yükseliyor olabilir. Ayrıştırmak için ilçeleri
+birbirine karşı kullandık.
+
+Her ilçe için Mayıs–Eylül 2025 üzerinde günlük ortalama `log1p(tüketim)`,
+soğutma derece-günü **ve son 14 günün yağışı** üzerine regres edildi. Sonra bu
+iki tepki katsayısı ilçenin kendi Tem/Nis rampasıyla karşılaştırıldı. Rampayı
+klima sürüyorsa, soğutma katsayısı yüksek ilçeler dik rampalı olmalı.
+"""))
+
+cells.append(code(r"""
+d = tr.assign(l=np.log1p(tr[C.TARGET].clip(lower=0)))
+dd = (d.groupby(["ilce", "tarih"], observed=True)["l"].mean().reset_index()
+        .merge(wx[["ilce", "tarih", "w_cdd22", "w_precip"]], on=["ilce", "tarih"])
+        .sort_values(["ilce", "tarih"]))
+dd["rain14"] = dd.groupby("ilce", observed=True)["w_precip"].transform(
+    lambda s: s.rolling(14, min_periods=7).sum())
+warm = dd[dd.tarih.dt.month.isin([5, 6, 7, 8, 9])].dropna()
+
+rows = []
+for ilce, g in warm.groupby("ilce", observed=True):
+    M = np.column_stack([np.ones(len(g)), g.w_cdd22, np.log1p(g.rain14)])
+    beta = np.linalg.lstsq(M, g.l.to_numpy(), rcond=None)[0]
+    rows.append({"ilce": ilce, "b_cdd": beta[1], "b_rain": beta[2]})
+R = pd.DataFrame(rows)
+mp = tr.assign(ym=tr.tarih.dt.to_period("M")).pivot_table(
+    index="ilce", columns="ym", values=C.TARGET, aggfunc="mean", observed=True)
+R["ramp"] = (mp[pd.Period("2025-07")] / mp[pd.Period("2025-04")]).reindex(R.ilce).to_numpy()
+R = R.dropna()
+
+f, axes = plt.subplots(1, 2, figsize=(7.6, 3.6), sharey=True)
+for ax, col, name, colr in ((axes[0], "b_cdd", "soğutma derece-günü tepkisi", viz.ORANGE),
+                            (axes[1], "b_rain", "14 günlük yağış tepkisi", viz.BLUE)):
+    ax.scatter(R[col], R.ramp, s=26, color=colr, alpha=0.85, edgecolor="none")
+    ax.set_xlabel(name)
+    ax.set_title(f"korelasyon = {R.ramp.corr(R[col]):+.2f}", fontsize=10,
+                 color=viz.INK_2, loc="left", pad=6)
+    ax.axvline(0, color=viz.GRID, linewidth=1, zorder=0)
+    viz.clean_y(ax)
+axes[0].set_ylabel("Tem/Nis tüketim oranı")
+for _, row in R.nlargest(4, "ramp").iterrows():
+    axes[1].annotate(row.ilce, (row.b_rain, row.ramp), fontsize=8,
+                     color=viz.INK_MUTED, xytext=(4, 2), textcoords="offset points")
+f.suptitle("Rampayı kuraklık açıklıyor, sıcaklık değil", x=0.02, ha="left",
+           fontsize=12, weight="bold", color=viz.INK)
+plt.tight_layout()
+plt.show()
+"""))
+
+cells.append(md(r"""
+Yağış tepkisi rampayı **−0,45** ile açıklıyor; soğutma tepkisi yalnızca
+**+0,15**. İlçelerin %87'si son 14 günde yağmur yağmadığında *daha fazla*
+tüketiyor. Sıralama da tesadüfi değil:
+
+| en dik rampa | Tem/Nis | yağış tepkisi | en düz rampa | Tem/Nis | yağış tepkisi |
+|---|---|---|---|---|---|
+| BEYDAĞ | 4,87× | −0,23 | GÜZELBAHÇE | 0,78× | −0,04 |
+| KINIK | 4,49× | −0,29 | DEMİRCİ | 0,90× | −0,07 |
+| ALAŞEHİR | 3,45× | −0,24 | BALÇOVA | 1,07× | −0,01 |
+| SARUHANLI | 2,77× | −0,37 | NARLIDERE | 1,29× | +0,18 |
+
+Dik rampalılar Küçük Menderes ve Gediz sulama ovaları; düz olanlar sahil
+İzmir — yani klima hikâyesinin **en yüksek** rampayı beklediği yer. Dosyadaki
+en büyük ilçe olan ÖDEMİŞ (73.962 satır, 399 trafo) de sulanan Küçük Menderes
+ovasında.
+
+Bunun üzerine aynı Open-Meteo arşivinden **kök bölgesi toprak nemi (0–100 cm)**,
+ET0, buhar basıncı açığı ve güneşlenme süresi çekildi. `w_smd` (kök bölgesi su
+açığı) trafo bazlı bir tepki katsayısının sürücüsü yapıldı — soğutma
+katsayısıyla tam olarak aynı mekanizma, aynı sızıntı sözleşmesi.
+
+İki ölçülebilir kazanç:
+
+- **Kapsama.** Gerçek kesimde kuraklık katsayısı trafoların **%79,7'si** için
+  tahmin edilebiliyor; soğutma katsayısı yalnızca **%52,6'sı** için. Toprak
+  nemi yıl boyu değişiyor (ıslak kış → kuru yaz), oysa `w_cdd22` yaz dışında
+  tam olarak sıfır — geçmişinde sıcak dönem olmayan bir trafonun ölçülebilir
+  soğutma katsayısı hiç yok. §8'de sabit sayılan tavan bu.
+- **İşaret ayrımı.** Ortalama `m_dry_beta` sulama ovalarında **+0,020**,
+  sahil-kentsel ilçelerde **−0,014**. İki ilçe tipi zıt işaret veriyor; mevsimle
+  karıştırılabilecek bir sinyal bunu yapamaz.
 """))
 
 cells.append(md(r"""
@@ -417,34 +563,39 @@ raporlar ve aslında kendi kör noktasını ölçüyor olurdu.
 cells.append(md(r"""
 ## 7. Sonuçlar
 
-Aynı fold'lar ve aynı parametrelerle A/B — `--features base` bütün dış sütunları
-düşürür, `--features all` onları korur.
+Aynı fold'lar, aynı parametreler, tek koşum ortamı. `--features base` bütün dış
+sütunları düşürür; `noagri` termik hava durumunu tutar, tarımsal bloğu düşürür;
+`agrilite` gönderilen yapılandırmadır. Kontrol kolu (`noagri`) tarımsal blok
+eklenmeden önce ölçülen rakamları **birebir** yeniden üretiyor (152 öznitelik,
+65'i dış kaynaklı) — karşılaştırmayı güvenilir kılan şey bu.
 
 ```bash
-python src/train.py --fold <ad> --features {base,all} --rounds 5000 \
-  --params '{"learning_rate":0.02,"num_leaves":63,"min_data_in_leaf":300,"feature_fraction":0.7}'
+python src/train.py --fold <ad> --features {base,noagri,agrilite} --rounds 4000 \
+  --params '{"learning_rate":0.02,"num_leaves":31,"min_data_in_leaf":100,"feature_fraction":0.7}'
 ```
 """))
 
 cells.append(code(r"""
 AB = pd.DataFrame({
-    "fold":  ["aug_sep_2025", "dec_mar_2026", "sep_dec_2025"],
-    "base":  [0.8654, 0.9925, 1.3629],
-    "dis":   [0.7587, 0.9848, 1.3309],
-    "naif":  [0.9640, 1.1960, 1.2779],
+    "fold":   ["aug_sep_2025", "dec_mar_2026", "sep_dec_2025"],
+    "base":   [0.8540, 0.9958, 1.3640],
+    "termik": [0.7410, 0.9862, 1.3194],
+    "tarim":  [0.7266, 0.9904, 1.3216],
+    "naif":   [0.9640, 1.1960, 1.2779],
 })
 
-f, ax = viz.fig(7.2, 4.2)
-x = np.arange(len(AB)); w = 0.34
-b1 = ax.bar(x - w/2, AB.base, w, color=viz.GRAY, label="yalnızca iç öznitelikler")
-b2 = ax.bar(x + w/2, AB.dis,  w, color=viz.BLUE, label="+ dış veri")
+f, ax = viz.fig(7.6, 4.2)
+x = np.arange(len(AB)); w = 0.26
+b1 = ax.bar(x - w, AB.base,   w, color=viz.GRAY,   label="yalnızca iç öznitelikler")
+b2 = ax.bar(x,     AB.termik, w, color=viz.BLUE,   label="+ termik hava durumu")
+b3 = ax.bar(x + w, AB.tarim,  w, color=viz.AQUA,   label="+ toprak nemi (gönderilen)")
 for xi, nv in zip(x, AB.naif):
-    ax.hlines(nv, xi - 0.46, xi + 0.46, color=viz.INK, linewidth=2, zorder=5)
-ax.annotate("naif temel model", (x[0] - 0.46, AB.naif[0]), textcoords="offset points",
+    ax.hlines(nv, xi - 0.42, xi + 0.42, color=viz.INK, linewidth=2, zorder=5)
+ax.annotate("naif temel model", (x[0] - 0.42, AB.naif[0]), textcoords="offset points",
             xytext=(0, 7), fontsize=9, color=viz.INK_2)
-viz.bar_values(ax, list(b1) + list(b2))
-viz.title(ax, "Dış veri her fold'da yardımcı oluyor — en çok da önemli olan yerde",
-          "RMSLE, düşük olan iyidir · özdeş parametreler (num_leaves=63, lr=0,02)")
+viz.bar_values(ax, list(b1) + list(b2) + list(b3))
+viz.title(ax, "Dış veri her fold'da kazandırıyor; toprak nemi yalnızca yaz fold'unda",
+          "RMSLE, düşük olan iyidir · özdeş parametreler (num_leaves=31, lr=0,02)")
 ax.set_xticks(x)
 ax.set_xticklabels(["aug_sep_2025\n(yaz)", "dec_mar_2026\n(kış)",
                     "sep_dec_2025\n(sonbahar)"])
@@ -454,23 +605,137 @@ plt.show()
 """))
 
 cells.append(md(r"""
-İki bulgu; biri uyarı niteliğinde.
+Üç bulgu.
 
-**Kazanç yazda yoğunlaşıyor** — sıcak fold'da 0,107 RMSLE'ye karşılık kış
-fold'unda 0,008. Beklenen şekil bu: soğutma derece-günleri Aralık–Mart arasında
-sıfıra yakın, dolayısıyla hava özniteliklerinin orada söyleyecek fazla bir şeyi
+**Termik hava durumunun kazancı yazda yoğunlaşıyor** — sıcak fold'da 0,113
+RMSLE, kış fold'unda 0,010. Beklenen şekil bu: soğutma derece-günleri
+Aralık–Mart arasında sıfıra yakın, dolayısıyla orada söyleyecek fazla bir şeyi
 yok. Ufuk ise Nis–Tem.
 
-**Kapasite, öznitelik sayısıyla etkileşiyor.** Önceki `num_leaves=255` ayarında 65
-dış sütun kış fold'unu *kötüleştiriyordu* — 1,0094 → 1,0385 — çünkü model onları
-ezberleyecek kadar kapasiteliydi. 63'te bu gerileme tamamen kayboluyor. Öznitelik
-değişiklikleri yanlış kapasitede değerlendirilemez.
+**Toprak nemi bloğu bölünmüş bir sonuç veriyor, temiz bir zafer değil.** Yaz
+fold'unda 0,0144 kazandırıyor, kış fold'unda 0,0042 kaybettiriyor. Bu da tam
+olarak mekanizmanın öngördüğü şekil: Aralık'ta sulama pompası çalışmaz, o yüzden
+kış fold'unda bir kuraklık özniteliği ancak seyreltme yapabilir; hedef penceresi
+gerçekten yaz olan tek fold'da ise açıklayacak bir şeyi vardır. Ufuk Nis–Tem
+olduğu için gönderilen yapılandırma `agrilite`. **Bunun bir yargı olduğunu,
+bütün fold'ların hemfikir olduğu bir sonuç olmadığını açıkça söylüyoruz.**
+Tarımsal bloğun *tamamını* göndermek (ET0, buhar basıncı açığı, su bilançosu
+pencereleri dahil) hiç göndermemekten kötü: `feature_fraction=0,7` altında 27
+ek sütun, bilgilendirdiğinden fazlasını seyreltiyor.
 
-**Modelin hâlâ kaybettiği yer.** `sep_dec_2025` üzerinde naif temel modele
-yeniliyor (1,331'e karşı 1,278). Dış veri bu farkı yaratmıyor, tersine daraltıyor
-— base kolu daha da kötü, 1,363 — ama bu gerçek bir zayıflık ve muhtemel sebebi,
-geçmişte hedef aylara ait hiçbir gözlemin bulunmaması; aynı durum gerçek ufuktaki
-Nisan ayı için de geçerli.
+**Saf model, mevsim geçişinde naif temel modele yeniliyor** — `sep_dec_2025`
+üzerinde 1,322'ye karşı 1,278. Dış veri farkı daraltıyor (base kolu 1,364) ama
+kapatamıyor; sebebi yapısal: modelin eğitim bloklarında hedef aylara ait gözlem
+yok. Gerçek ufuk yılın en dik mevsim geçişi olduğu için bu, tablodaki en can
+sıkıcı satır — ve §7b'de anlatılan denemenin sebebi.
+"""))
+
+cells.append(md(r"""
+## 7b. Ölçtüğümüz, gönderdiğimiz ve geri aldığımız
+
+Bu bölüm çözümün en öğretici parçası: iyi kurulmuş bir çapraz doğrulamanın
+bizi yanlış yöne göndermesi ve bunu nasıl yakaladığımız.
+
+**Tur sayısı.** Tam eğitimde doğrulama kümesi yok, dolayısıyla erken durdurma
+da yok — tur sayısı elle sabitlenmek zorunda. İlk gönderimde bu sayı (1200) bir
+tahmindi; `src/rounds_curve.py` ile ölçtük. Birincil fold'un doğrulama eğrisi
+~256. iterasyonda dibe vurup bozuluyor; yaz fold'u ise binlerce iterasyon
+boyunca yavaşça iyileşiyor.
+
+**Karışım.** Fold tablosunun söylediği açıktı: model seviye-kararlı pencerelerde,
+naif temel model mevsim geçişlerinde kazanıyor. Log uzayında dışbükey karışım
+`α·model + (1−α)·naif` iki gücü birleştirmeliydi. α'yı `src/blend_sweep.py` ile
+taradık: α=0,7 hem üç fold'un toplamını en aza indiriyor hem de yaz fold'unun
+kendi optimumuydu. Gönderdik.
+
+**Ve puan kötüleşti.** Aşağıdaki sağ panelde mavi eğri — birincil fold —
+α=0,7'de zaten *yükseliyor*. Üç fold'a eşit oy verdiğimiz için o uyarıyı
+gömdük.
+"""))
+
+cells.append(code(r"""
+rc = {  # rounds_curve.py çıktısı, 0,7 karışım RMSLE'si (num_leaves=31)
+  "dec_mar_2026": {100: 1.0301, 200: 0.9987, 300: 0.9926, 400: 0.9916,
+                   600: 0.9952, 800: 1.0022, 1200: 1.0158, 2000: 1.0301, 3000: 1.0449},
+  "aug_sep_2025": {100: 0.7537, 200: 0.7388, 300: 0.7338, 400: 0.7281,
+                   600: 0.7215, 800: 0.7183, 1200: 0.7142, 2000: 0.7115, 3000: 0.7096},
+}
+bs = {  # blend_sweep.py çıktısı: alpha -> RMSLE (naif ortak)
+  "dec_mar_2026": {0.0: 1.1960, 0.3: 1.0810, 0.5: 1.0262, 0.6: 1.0066,
+                   0.7: 0.9926, 0.8: 0.9844, 0.9: 0.9823, 1.0: 0.9862},
+  "sep_dec_2025": {0.0: 1.2779, 0.3: 1.2357, 0.5: 1.2337, 0.6: 1.2408,
+                   0.7: 1.2530, 0.8: 1.2704, 0.9: 1.2926, 1.0: 1.3194},
+  "aug_sep_2025": {0.0: 0.9640, 0.3: 0.8103, 0.5: 0.7419, 0.6: 0.7212,
+                   0.7: 0.7106, 0.8: 0.7106, 0.9: 0.7211, 1.0: 0.7417},
+}
+
+f, axes = viz.fig(9.6, 3.9, ncols=2)
+ax = axes[0]
+for name, d, c in [("dec_mar_2026 (kış, birincil)", rc["dec_mar_2026"], viz.BLUE),
+                   ("aug_sep_2025 (yaz)", rc["aug_sep_2025"], viz.ORANGE)]:
+    xs = sorted(d); ax.plot(xs, [d[k] for k in xs], "-o", ms=3.5, color=c, label=name)
+ax.axvline(600, color=viz.INK_MUTED, linewidth=1, linestyle="--")
+ax.annotate("fold ölçeğinde seçim: ~600", (600, 1.09), rotation=90, fontsize=8,
+            color=viz.INK_MUTED, ha="right", va="top")
+ax.set_xscale("log"); ax.set_xlabel("tur sayısı (log)"); ax.set_ylabel("RMSLE (0,7 karışım)")
+ax.set_title("Tur eğrileri iki yöne çekiyor", fontsize=10); ax.legend(fontsize=8)
+
+ax = axes[1]
+for name, d, c in [("dec_mar_2026", bs["dec_mar_2026"], viz.BLUE),
+                   ("sep_dec_2025", bs["sep_dec_2025"], viz.GRAY),
+                   ("aug_sep_2025", bs["aug_sep_2025"], viz.ORANGE)]:
+    xs = sorted(d); ax.plot(xs, [d[k] for k in xs], "-o", ms=3.5, color=c, label=name)
+ax.axvline(0.7, color=viz.INK_MUTED, linewidth=1, linestyle="--")
+ax.annotate("α=0,7", (0.7, 1.25), fontsize=9, color=viz.INK_MUTED, ha="right")
+ax.set_xlabel("α  (1,0 = saf model, 0,0 = saf naif)")
+ax.set_title("Karışım taraması: mavi eğri α=0,7'de zaten yükseliyor", fontsize=9)
+ax.legend(fontsize=8)
+plt.tight_layout(); plt.show()
+"""))
+
+cells.append(md(r"""
+### Neden yanıldık: naif temel modelin kendisi fold'a göre değişiyor
+
+`naive_log = lvl_est + seas_dev` ve `seas_dev` öncelikle `m_month_dev`'i, yani
+**trafonun HEDEF AYA ait kendi geçmişini** kullanır. O sütun ancak hedef ay
+geçmişte zaten yaşanmışsa vardır:
+
+| fold | hedef aylar geçmişte var mı | kendi-ayı kapsaması | α=0,7'nin etkisi |
+|---|---|---|---|
+| `aug_sep_2025` | yok | %0,0 | −0,031 *iyileştirdi* |
+| `sep_dec_2025` | yok | %0,0 | −0,066 *iyileştirdi* |
+| `dec_mar_2026` | Oca/Şub/Mar | %35,7 | **+0,006 kötüleştirdi** |
+| **gerçek test** | Nis/May/Haz/Tem | **%36,4** | **+0,0235 kötüleştirdi** |
+
+Karışıma oy veren iki fold'da naif temel modelin **hiçbir mevsim görüşü yok** —
+sade bir seviye tahmincisine dönüşüyor, dolayısıyla onu karıştırmak saf
+ortalamaya-çekme oluyor ve tabii ki iyi görünüyor. Gerçek teste yapısal olarak
+benzeyen tek fold hayır dedi. Üstelik gerçek kesimde naif, her trafonun **sıcak**
+2025 Temmuz'unu 2,5 °C daha serin geçen bir 2026'ya kopyalıyor.
+
+**Alınan ders:** bir fold'a, naifinin kendi-ayı kapsaması teste ne kadar
+benziyorsa o kadar ağırlık ver — eşit oy değil.
+
+### Liderlik tablosu defteri
+
+Elimizdeki tek kalibrasyon bu üç ölçüm:
+
+| # | yapılandırma | öznitelik | RMSLE |
+|---|---|---|---|
+| 1 | `num_leaves=63`, 1200 tur, karışım yok | 145 | 1,06963 |
+| 2 | `num_leaves=31`, 800 tur, **karışım α=0,7** | 152 | 1,09317 |
+| 3 | `num_leaves=31`, **2000 tur**, karışım yok | 152 | **1,06807** |
+
+İkinci ders buradan: **yaprak sayısı ile tur sayısı tek bir düğme.** Etkin
+kapasite ≈ `num_leaves × tur`: #1 = 75.600, #2 = 24.800 (0,33 katı), #3 =
+62.000. #2'de ikisini aynı anda kısmak çöküşü yarattı; çarpımı geri getirmek
+puanı geri getirdi.
+
+Üçüncü ders, dürüstlük payı: **#3, #1'i yalnızca 0,00156 geçiyor ve bu gürültünün
+içinde.** Satır hataları bağımsız sayılırsa 4σ, ama hatalar trafo bazında güçlü
+biçimde kümeleniyor (her trafo ~122 satır); trafo içi korelasyon 0,3–0,6
+alındığında 0,5–1,7σ'ya iniyor. Yani #1 ile #3 ayırt edilemez. Kesin olarak
+bildiğimiz tek şey #2'nin kötü olduğu — o fark kümelenme altında bile ~18σ.
 """))
 
 cells.append(md(r"""
@@ -478,20 +743,32 @@ cells.append(md(r"""
 
 Açıkça yazıyoruz, çünkü her biri özel sıralama skoru için gerçek bir risk.
 
-1. **Yaz rampası hâlâ eksik tahmin ediliyor** — havaya göre düzeltilmiş
-   beklentiye kıyasla ~0,115 log birim. Bu kontrolün naif hali — 2026 tahminini
-   ham 2025 gerçekleşmeleriyle karşılaştırmak — 0,195 raporluyor ve *yanlı*:
-   2026 yazı Temmuz'da 2025'ten 2,5 °C daha serin geçti, yani bu farkın 0,080'i
-   doğru davranış. `src/season_check.py` artık bunu düzeltiyor. Eski kontrol,
-   2025'in rampasını kopyalayan bir modeli geçirir, doğru cevabı ise sınıfta
-   bırakırdı.
-2. **Soğutma tepkisi, önemli olan yapılandırmada doğrulanabilir değil** (§6).
+1. **Yaz rampasında eksik tahmin kalmaya devam ediyor** — havaya göre
+   düzeltilmiş beklentiye kıyasla **−0,117 log birim** (Tem−May). Kontrolün
+   naif hali — 2026 tahminini ham 2025 gerçekleşmeleriyle karşılaştırmak —
+   *yanlı*: 2026 Nis–Tem'i 2025'ten hem daha serin hem daha yağışlı geçti ve
+   ham farkın +0,088'i doğru davranış. `src/season_check.py` artık ikisini de
+   düzeltiyor. Dikkat çekici olan şu: nem terimini eklemek açığı **kapatmıyor,
+   0,115'ten 0,117'ye biraz açıyor** — çünkü Mayıs 2026 normaline göre
+   Temmuz'dan daha nemliydi. Yani sulama mekanizması gerçek ve modeli
+   iyileştiriyor, ama bu açık ondan sağ çıkıyor. Bilinen en büyük yanlılık bu.
+2. **Soğutma tepkisi, önemli olan yapılandırmada doğrulanabilir değil** (§6) ve
+   gerçek kesimde trafoların yalnızca **%52,6'sı** için ölçülebiliyor. Toprak
+   nemi sürücüsü bu tavanı **%79,7'ye** çıkarıyor (§4b) — kısıtı kaldırmıyor
+   ama daraltıyor.
 3. **Soğuk başlangıç en büyük hata havuzu olmayı sürdürüyor** — test satırlarının
-   %22'si, sıcak satırların kabaca iki katı hatayla.
-4. **Tahmin edilmiş değil gözlenmiş hava durumu** (§4).
-5. **Tam eğitimde erken durdurma yok.** Doğrulama kümesi olmadığı için tur sayısı
-   elle sabitleniyor ve fold'ların en iyi iterasyonları 155 ile 2.974 arasında
-   değişti. Bu, nihai gönderimdeki en büyük kontrolsüz değişken.
+   %22'si, sıcak satırların kabaca iki katı hatayla (`dec_mar_2026` üzerinde
+   RMSLE 1,92'ye karşı 0,99). Toplam kare hatanın yarısından fazlası hiç
+   görülmemiş trafolarda. Kalan asıl problem burası; daha fazla ince ayar değil.
+4. **Tahmin edilmiş değil gözlenmiş hava durumu** (§4). Kurallara uygun ve beyan
+   edildi, ama 2026-03-31'de kurulmuş gerçek bir sistemde tahmin verisi olurdu.
+5. **Tur sayısı ölçüm değil, ölçüme dayalı bir dış değerleme.** Eğriler fold
+   ölçeğinde ölçüldü (§7b); tam eğitim ~2 kat satır görüyor. 2000 turu, 31
+   yaprakta liderlik tablosundaki en iyi referansın etkin kapasitesini
+   (`yaprak × tur`) korumak için seçtik — ve bu ufukta doğrulanmış değil.
+6. **`agrilite` seçimi fold'lar arası oybirliği değil** (§7). Yaz fold'u lehine,
+   kış fold'u aleyhine. Ufkun yaz olması gerekçemiz; mekanizmayı sınayabilen tek
+   fold'un oyunu aldık.
 """))
 
 cells.append(md(r"""
@@ -506,6 +783,11 @@ Veri kümesindeki 47 İzmir ve Manisa ilçesi için günlük hava durumu
 **ERA5 / ERA5-Land yeniden analizi**, üretici **Copernicus İklim Değişikliği
 Servisi (C3S), ECMWF**. Lisans **CC BY 4.0**. Ücretsiz, API anahtarı gerektirmez.
 `src/weather.py` ile çekildi.
+
+Aynı kaynaktan çekilen **tarımsal değişkenler**: kök bölgesi toprak nemi (0–100
+cm ortalama), **FAO-56 referans buharlaşma-terlemesi (ET0)**, buhar basıncı
+açığı ve güneşlenme süresi — yine 47 ilçe için günlük, 2024-11-01 → 2026-07-31,
+2015–2024 normaliyle birlikte. Gerekçesi ve ölçümü §4b'de.
 
 **Türkiye resmî tatil takvimi** — 2025–2026 için resmî tatiller, arefe yarım
 günleri ve kamuda ilan edilen idari izin köprüleri; Resmî Gazete /

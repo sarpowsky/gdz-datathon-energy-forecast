@@ -22,7 +22,8 @@ SRC = ROOT / "src"
 INTERIM = ROOT / "data" / "interim"
 
 COMPETITION_SUBDIR = "input/competitions/grid-up-datathon"
-WEATHER_FILES = ("weather_daily.parquet", "weather_clim.parquet")
+WEATHER_FILES = ("weather_daily.parquet", "weather_clim.parquet",
+                 "weather_agri.parquet", "weather_agri_clim.parquet")
 
 MODULES = {p.stem for p in SRC.glob("*.py")}
 _IMPORT = re.compile(r"^\s*(?:import|from)\s+([A-Za-z_][A-Za-z_0-9]*)", re.M)
