@@ -282,6 +282,60 @@ for k, warm in ((6, warm_p6), (3, warm_p3)):
 """))
 
 cells.append(md(r"""
+### Ve sonra daha rahatsız edici bir şey ölçtük
+
+Önseli düzelttikten sonra fold'da soğuk satır hatası neredeyse hiç kıpırdamadı.
+Sebebini aradığımızda çıkan sonuç şu: **bu satırlarda güçlendirilmiş model,
+kendisine verilen bir girdi sütunundan daha kötü.**
+
+| fold | soğuk satır payı | model | girdi sütunu `lvl_est` |
+|---|---|---|---|
+| `aug_sep_2025` | %3,8 | 1,8992 | **1,7168** |
+| `dec_mar_2026` | %13,9 | 1,9325 | **1,8487** |
+| `sep_dec_2025` | %21,2 | 2,2128 | **1,9275** |
+
+Üçünde de, istisnasız. Sebep yapısal: eğitim çerçevesinin yalnızca **%11'i**
+soğuk satır ama testin **%22,2'si** öyle. Bölünmeler sıcak satırlara göre
+seçiliyor ve soğuk bir satırın bütün `m_*` öznitelikleri NaN olduğu için ağaçta
+NaN'ın varsayılan yönüne düşüyor. Model bu satırlarda **yayılım ekliyor ama
+bilgi eklemiyor**: tahmin sd'si 1,08'e karşı önselin 0,91'i, ama gerçekle
+korelasyon 0,352'ye karşı önselin **0,411**'i.
+
+Bu yüzden `is_cold == 1` satırlarını modelden değil önselden alıyoruz
+(`lvl_est + seas_dev`). Bu bir **son işlem** adımı: eğitimi, öznitelik kümesini
+ve tur sayısını hiç değiştirmiyor, dolayısıyla liderlik tablosunda kalibre
+edilmiş tarif olduğu gibi kalıyor.
+
+| fold | yönlendirmesiz | **yönlendirmeli** |
+|---|---|---|
+| `aug_sep_2025` (yaz) | 0,7264 | **0,7088** |
+| `dec_mar_2026` (birincil) | 1,0025 | **0,9856** |
+| `sep_dec_2025` (sonbahar) | 1,3202 | **1,2219** |
+| toplam | 3,0491 | **2,9163** |
+
+Üç fold'un üçünde de kazanıyor ve kazanç soğuk satır payıyla birlikte büyüyor —
+mekanizmanın öngördüğü şeklin tam olarak bu olması, sonucun bir ayar
+artefaktı değil gerçek olduğuna dair en iyi kanıtımız.
+
+**Mevsim terimini neden bıraktık.** Fold'lar soğuk sayaç için düz bir seviye
+(λ=0) tercih eder. Bu bir yanılsama: test edilen sekiz kesimin dördünde
+`seas_dev` soğuk satırlarda tam olarak sıfırdır (geçmiş hedef aylara ulaşmıyor),
+kalan dördünde hedef pencere kıştır. Gerçek kesimde geçmiş 15 aylık olduğu için
+indeks Nis-Tem'i kapsıyor ve soğuk sayaçlar için **+0,625 log birimlik (×1,87)**
+bir Tem−May rampası öneriyor; aynı aylarda 2025 gerçekleşmeleri **+0,647
+(×1,91)** veriyor. Yani kalibre. λ=0 yapmak 60.495 soğuk Temmuz satırını ~0,36
+log birim düşük tahmin ederdi. Bu, α=0,7 karışımını iki fold'da iyi gösterip
+liderlik tablosunda 0,023 puana mal eden **aynı kapsama tuzağı** (§7b).
+
+**Denenip reddedilenler:** soğuk satırları ağırlıklandırma (×3, ×8 → 1,9833 ve
+2,0092 — daha kötü); yalnız soğuk satırlarla eğitilen ayrı model (1,9274 —
+önselden iyi değil); önseli boosting'in başlangıç skoru yapmak (fold toplamını
+kazanıyor ama **yaz fold'unu kaybediyor**, 0,8121'e karşı 0,7264); devreye alma
+partisi öznitelikleri (geçmişte güçlü, uygulanacağı soğuk sayaçlarda korelasyon
+≈ 0); p7/p8 önekleri.
+"""))
+
+cells.append(md(r"""
 ## 4. Dış veri: yaz rampasının sebebini modele vermek
 
 **Sorun.** Temmuz tüketimi Mayıs'ın 2,7 katı. Ufuk, yılın en dik mevsimsel

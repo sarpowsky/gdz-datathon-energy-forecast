@@ -250,7 +250,7 @@ def weather_betas(hist, wx, prefix, keys=(ID,), min_n=45, components=False):
 NEST_LAYERS = [(("guc",), 10.0), (("ilce", "guc"), 40.0), (("tanim_p6",), 40.0)]
 
 
-def nested_prior(per_meter, prior, layers=NEST_LAYERS):
+def nested_prior(per_meter, prior, layers=None):
     """Fit the nested hierarchy; return [(keys, adjustment_table), ...].
 
     Each layer regresses the residual left by its parent onto its own grouping
@@ -258,6 +258,10 @@ def nested_prior(per_meter, prior, layers=NEST_LAYERS):
     summing reconstructs the level estimate. `per_meter` must be built from
     history only, so this inherits the cutoff guarantee of its caller.
     """
+    # Resolved at call time, not bound as a default: NEST_LAYERS is the
+    # documented rollback switch and a default argument would freeze it at
+    # import, silently ignoring anyone who sets it.
+    layers = NEST_LAYERS if layers is None else layers
     fitted = np.full(len(per_meter), float(prior))
     tables = []
     for keys, k in layers:
@@ -272,7 +276,15 @@ def nested_prior(per_meter, prior, layers=NEST_LAYERS):
 
 
 def apply_nested(X, tables, prior):
-    """Sum the fitted layer adjustments onto the global prior for each row."""
+    """Sum the fitted layer adjustments onto the global prior for each row.
+
+    With NEST_LAYERS empty this returns all-NaN rather than a constant, so the
+    flat fallback chain in build() takes over and the pre-nested behaviour is
+    reproduced exactly. That is the rollback path if the leaderboard disagrees
+    with the folds -- setting NEST_LAYERS = [] is enough, no code change.
+    """
+    if not tables:
+        return np.full(len(X), np.nan)
     est = np.full(len(X), float(prior))
     for keys, adj in tables:
         est = est + (X[keys].merge(adj, on=keys, how="left")["_adj"]
