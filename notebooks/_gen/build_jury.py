@@ -677,6 +677,30 @@ Tarımsal bloğun *tamamını* göndermek (ET0, buhar basıncı açığı, su bi
 pencereleri dahil) hiç göndermemekten kötü: `feature_fraction=0,7` altında 27
 ek sütun, bilgilendirdiğinden fazlasını seyreltiyor.
 
+**Ve sonra daha da dürüst olmak zorunda kaldık.** A/B'yi soğuk yönlendirme
+açıkken tekrarladık — yönlendirme soğuk satırları öznitelik kümesinden bağımsız
+kıldığı için bu, tarımsal bloğun *yalnızca sıcak sayaçlarda* ne yaptığını
+temiz biçimde ölçüyor:
+
+| fold | `agrilite` | `noagri` |
+|---|---|---|
+| `aug_sep_2025` (yaz) | **0,7087** | 0,7165 |
+| `dec_mar_2026` (kış) | 0,9856 | **0,9803** |
+| `sep_dec_2025` (sonbahar) | 1,2219 | **1,2203** |
+| toplam | **2,9162** | 2,9171 |
+| yalnız sıcak satır toplamı | 2,3334 | **2,3317** |
+
+İki özet **ters işaretli**, ve tek tek farkların hepsi bizim gürültü tabanımızın
+çok altında: *aynı* yapılandırmayı yalnızca öznitelik sütun sırası değiştirerek
+tekrar koştuğumuzda soğuk RMSLE 1,9058'e karşı 1,9508 çıkıyor
+(`feature_fraction=0,7` her ağaçta farklı sütunları örneklediği için). Liderlik
+tablosu da aynı şeyi söylemişti: +0,00025.
+
+Dolayısıyla dürüst sonuç şu: **tarımsal blok puan olarak nötr.** Onu tutmamızın
+gerekçesi mekanizma (işaret deseni iki bağımsız koşumda da yazı kazanıp kışı
+kaybediyor — Aralık'ta pompa çalışmaz) ve analitik değeri; ölçülmüş bir puan
+kazancı değil. Ölçüm desteklemediği hâlde kazanç iddia etmemeyi tercih ediyoruz.
+
 **Saf model, mevsim geçişinde naif temel modele yeniliyor** — `sep_dec_2025`
 üzerinde 1,322'ye karşı 1,278. Dış veri farkı daraltıyor (base kolu 1,364) ama
 kapatamıyor; sebebi yapısal: modelin eğitim bloklarında hedef aylara ait gözlem
