@@ -1,0 +1,420 @@
+# Leaderboard ledger
+
+The only fold-to-test calibration that exists. **Tracked deliberately** — the
+rest of `docs/`, `NEXT-STEPS.md` and `submissions/` are gitignored, which is how
+this table drifted into four mutually inconsistent versions before 2026-08-28.
+
+*First actually committed 2026-08-30, in the same commit as the `.gitignore`
+negation that permits it.* Between 2026-08-28 and then this header asserted a
+tracking status the repository did not have, and the un-ignore rule existed only
+in one working tree — so a fresh clone would have dropped both the file and any
+evidence it was meant to survive. That is the exact failure mode this file was
+un-ignored to prevent, reproduced one level up. **Commit the ledger in the same
+session you write a row into it.**
+
+One row per Kaggle notebook run. Record it at upload time, not later.
+
+| # | date | recipe (delta from the previous best) | feats | RMSLE |
+|---|---|---|---|---|
+| 1 | 2026-08-25 | 63 leaves, 1200 rounds, no blend, `noagri` | 145 | 1.06963 |
+| 2 | 2026-08-26 | 31 leaves, 800 rounds, blend α=0.7 | 152 | 1.09317 |
+| 3 | 2026-08-26 | 31 leaves, 2000 rounds, no blend, `noagri` | 152 | 1.06782 |
+| 4 | 2026-08-27 | #3 + the **full** agronomic block (`--features all`) | ~179 | 1.06807 |
+| 5 | 2026-08-27 | #3 + `agrilite` + nested prior + `COLD_PRIOR=0.0` | 152 | 1.05316 |
+| 6 | 2026-08-28 | #5 + `PRIOR_ACTIVE_DAYS = 91` (prior fitted on the active fleet) | 152 | **1.04236** |
+| 7 | 2026-08-29 | #6 + `DROP_COLD_TRAIN` (cold rows out of the training frame) | 152 | 1.05094 |
+| 8 | 2026-08-30 | #6 + ordinal `guc` + `tanim_len` in `g_nested_active` | 152 | **1.04212** |
+
+## #6: the first transfer estimate that landed
+
+Predicted **−0.005 to −0.012** (§4a, discount applied); realised **−0.01080**.
+Inverting it onto the 22.2% cold share, the test's cold RMSLE went
+**1.8690 → 1.8415, a gain of −0.0275** — against the fold harness's −0.0264 on
+`dec_mar_2026` and a five-cutoff range of −0.022 to −0.038. Near-exact.
+
+The contrast with #5 is the lesson worth keeping. #5's estimate came from a
+*fold-relative* gain and was 50% optimistic even at its conservative end. #6's
+came from a **model-free measurement whose mechanism (churned-fleet fraction)
+could be evaluated directly at the real cutoff, and whose 13.8% interpolated
+between measured points rather than extrapolating beyond them.** Prefer that
+shape of evidence.
+
+The balance did not move: cold start is still **60–69%** of squared error.
+
+## Provenance warning
+
+Rows 1, 2 and 5 are certain. **Rows 3 and 4 are inferred** and need one
+confirmation from the Kaggle *My Submissions* page.
+
+Settled: 1.06782 and 1.06807 are two different uploads, and 1.06782 was the
+better of the two. Not settled: which recipe produced which.
+
+- **Reading A (the table above).** `NEXT-STEPS.md` §3b quotes "+0.00025" from
+  the leaderboard as the agronomy A/B, and 1.06807 − 1.06782 = 0.00025 exactly.
+  Since 1.06782 won, it must be the `noagri` control. Implies §0's *number* for
+  #3 was wrong.
+- **Reading B.** #3 = 1.06807 as recorded, and #4 is a later re-run scoring
+  1.06782. Implies §3b's "+0.00025" refers to nothing.
+
+A is preferred — 0.00025 is too specific to be coincidence, and the 152-feature
+count on #3 matches the pre-agronomy build, which `features.py` documents having
+to repair ("153 features instead of 152"). It is still inference.
+
+The dates are read off artefact timestamps in `models/` and are the least
+reliable column.
+
+**Consequence if A is right:** the only agronomic block the leaderboard has ever
+scored is the full 27-column one. `agrilite` has never been measured on the
+board, and ledger #5 bundles it with the cold-start work.
+
+## Leaderboard noise, measured (2026-08-29)
+
+Every noise claim in these docs previously assumed the public board scores the
+whole test set and, more seriously, quoted an **unpaired** sd. The board
+compares two submissions on the *same* rows, so the quantity that matters is
+the sampling sd of the **difference**.
+
+Bootstrap of the primary fold's predictions, resampling whole meters (errors
+cluster within a meter, ~122 rows each), rescaled to the test frame:
+
+| public share of test | sd of a single score | **sd of the difference** |
+|---|---|---|
+| 100% | 0.0288 | **0.0025** |
+| 50% | 0.0407 | 0.0035 |
+| 30% | 0.0526 | 0.0044 |
+| 20% | 0.0644 | 0.0055 |
+
+The paired sd is ~11x smaller at every share. The ledger's moves against it:
+
+| comparison | delta | vs 100% | vs 30% | vs 20% |
+|---|---|---|---|---|
+| #2 vs #3 (capacity cut) | 0.02535 | 9.9σ | 5.8σ | 4.6σ |
+| #5 vs #3 (cold bundle) | 0.01466 | 5.8σ | 3.3σ | 2.7σ |
+| #6 vs #5 (active prior) | 0.01080 | 4.2σ | 2.5σ | 2.0σ |
+| #3 vs #1 (capacity) | 0.00181 | 0.7σ | 0.4σ | 0.3σ |
+| #4 vs #3 (agronomy) | 0.00025 | 0.1σ | 0.0σ | 0.0σ |
+
+**#5 and #6 survive even a 20% public board.** #3 vs #1 really is inside the
+noise, as claimed. And #4 vs #3 is 0.05σ -- see the provenance note below.
+
+Two caveats. This is *sampling* noise only; for an A/B that retrains, seed
+noise dominates it (warm RMSLE moves sd 0.005-0.009 across seeds on the primary
+fold, i.e. 2-4x the paired sampling sd). And the public/private split is a
+fixed partition rather than a resample; if it is split by date rather than by
+meter the structure differs.
+
+**Is the public board the whole test set?** `docs/evaluation.md` refers to a
+*Private Leaderboard* ("Private Leaderboard'da ilk 20 sırayı alan
+katılımcılar"), so a public/private split exists and the public board is a
+subset. The share is not recorded anywhere locally -- `docs/description.md` and
+`docs/data-description.md` are still empty files. **Paste the competition's
+Data/Overview text in; it is the last unmeasured constant in the ledger.** The
+table above brackets the answer in the meantime, and every conclusion the
+ledger currently draws holds across the whole 10%-100% range.
+
+## The provenance question is moot
+
+Rows 3 and 4 differ by 0.00025, which the table above prices at **0.05σ**. So
+under *both* readings the correct statement is the same: **the leaderboard has
+never measured the agronomic block to any useful precision.** Reading A makes
+§3b's "+0.00025" refer to a real pair; Reading B leaves it referring to
+nothing. Nothing else moves -- the cold-share decomposition shifts 0.1pp
+(already checked), `#5 - #3` shifts by 0.00025, and "agrilite has never been
+scored alone" is true either way. Confirm it against Kaggle for tidiness, but
+no decision depends on it.
+
+## Does the transfer rule generalise, or was #6 n=1?
+
+The rule this ledger proposed after #6: evidence transfers when it is
+**(a)** model-free rather than a fold-score delta, **(b)** its mechanism is
+measurable at the real cutoff, and **(c)** the real cutoff's value of that
+mechanism variable *interpolates* between measured points rather than
+extrapolating past them.
+
+Applied backwards to every call on record:
+
+| call | (a) | (b) | (c) | rule says | outcome |
+|---|---|---|---|---|---|
+| in-sample R²=0.594 for `tanim_p6`+`guc` | no | no | no | fail | **failed** (0.031 out-of-sample) |
+| α=0.7 naive blend | no | yes | **no** (0% coverage folds → 36.4% real) | fail | **failed** (+0.023) |
+| commissioning-cohort size | no | no | n/a | fail | **failed** (corr ≈ 0) |
+| dropping `tanim_p3..p6` | no | n/a | n/a | fail | **failed** (reversed on reorder) |
+| #5 routing magnitude (-0.02 to -0.09) | no | no | **no** (243d fold → 455d real) | fail | **failed** (-0.0147) |
+| `NEST_LAYERS` | yes | yes | yes | pass | **held** (5/5 cutoffs) |
+| `PRIOR_ACTIVE_DAYS` | yes | yes | yes (13.8% between 3.1% and 15.9%) | pass | **held** (-0.0108) |
+| `--boundary` (-0.0017) | yes | yes | yes | pass | untested; constants confirmed stable (EDA §10.4) |
+
+**Five independent wrong calls and three right ones, all retrodicted.** Two of
+the five (the blend and #5) were the cases the rule was *derived* from, so the
+genuinely independent score is 3 wrong / 3 right. That is not n=1.
+
+Its content is narrower than it looks, though. "Measure out-of-sample on the
+population you will apply it to, and do not extrapolate" is just validity; what
+is *specific* to this competition is the claim that **fold-score deltas are the
+failure mode**, because every fold differs from the real cutoff on model
+maturity (212-334 days of history vs 455) and on season (none contain Apr-Jul).
+
+It also earns a live retrodiction this session. `--min-hist 89` was carried in
+the queue on a fold-delta of -0.0217/-0.0132, and nobody ran clause (c) on it.
+Running it shows the real cutoff extrapolates the wrong way -- see NEXT-STEPS
+§6c. The rule caught it; it had simply never been pointed at it.
+
+## #7: the prediction was wrong, and its shape said so in advance
+
+Recording the prediction *before* the upload, as #6 did. **One change**:
+`DROP_COLD_TRAIN = True` removes the 493,993 no-history rows (14.0%) from the
+training frame. Those rows are routed to the prior at test time either way, so
+test-side behaviour for them is unchanged; this is a warm-row intervention.
+
+**Predicted −0.007 to −0.018. Realised +0.00858 — the sign was wrong.**
+
+Inverting it onto the warm rows (cold rows were bit-identical, verified against
+the #6 submission): warm RMSLE moved **≈ +0.016**, against a fold prediction of
+−0.014 (primary fold as-is) to −0.035 (monotone extrapolation). Against the
+paired noise the move is 3.4σ at a 100% public board and 1.6σ at 20%; the
+*prediction error* of 0.016–0.027 is 3–11σ on the same scale. This is a real
+regression, not a noise draw.
+
+**Roll it back.** `DROP_COLD_TRAIN = False`.
+
+This prediction has a **weaker evidence shape than #6's** and that is stated up
+front rather than discovered afterwards:
+
+| clause | #6 | #7 |
+|---|---|---|
+| (a) model-free rather than a fold-score delta | yes | **no** |
+| (b) mechanism measurable at the real cutoff | yes (13.8% churned) | yes (14.0% cold share) |
+| (c) real cutoff interpolates measured points | yes (3.1% .. 15.9%) | **no** (folds 6.8/8.6/11.3%) |
+
+So by the rule this ledger proposes, **the sign is the claim and the magnitude
+is not a floor.** The sign rests on three fold points that are monotone in the
+mechanism variable with a crossover at ~8.7%, and the real cutoff at 14.0% is
+well clear of it on the favourable side.
+
+Two confounds were removed first, both larger than the effect being measured:
+early stopping driven by the cold rows we discard (worth 0.017-0.072 of
+apparent warm performance), and training-frame size (dropping the same *count*
+of random warm rows changes nothing: 0.7418 vs 0.7400). Detail in
+NEXT-STEPS §6a.
+
+### Post-mortem: two hypotheses tested, both rejected
+
+The pre-registered check was clause (c) — whether the gain keeps scaling past
+11.3% cold share. It does not; it reverses. Two mechanisms were then tested and
+**neither survives**, which matters more than a plausible story would:
+
+1. **Block reweighting.** Cold rows concentrate in the middle rolling cutoffs
+   (20–24% of the autumn-2025 blocks against 0.2–3.8% of the last three), so
+   dropping them reweights the frame toward recent, winter-target blocks. Real,
+   but the effect runs the *favourable* way: the Apr–Jul target share rises
+   12.17% → 13.19%. Rejected as the explanation.
+2. **Cold rows anchor the NaN branch that thin-history warm meters also
+   traverse.** Warm share with ≤60 observations: `dec_mar_2026` 25.5% (drop
+   won), `aug_sep_2025` 16.8% (drop hurt), real 15.7% (drop lost), 
+   `sep_dec_2025` 5.5% (neutral). Not monotone either.
+
+**The honest conclusion is that no measured variable predicts the sign.** Three
+folds, four candidate explanators and a crossover fitted to them is a
+just-so story; the reversal at the real cutoff is the evidence that it was one.
+Do not go looking for a fifth variable — the lesson is about the ranking rule
+below, not about finding the right axis.
+
+### The actual error was a RANKING error, and it was avoidable
+
+Two candidates were ready in the same session:
+
+| | clauses | evidence | expected |
+|---|---|---|---|
+| **6b** cold-prior refinement | **(a)(b)(c) all pass** | model-free, 5/5 cutoffs | −0.0039 |
+| **6a** drop cold rows | (a) fails, (c) fails | fold delta, sign flips inside the measured range | −0.007 to −0.018 |
+
+6a was ranked first **on expected value**. But the expected value of a
+clause-(c)-failing measurement is exactly the number this ledger says cannot be
+trusted — so an untrusted estimate was allowed to outrank a trusted one *because
+it was larger*. That is the error the rule exists to prevent, committed in the
+same session the rule was written down.
+
+**New rule, and it is the main thing this upload bought:**
+
+> Magnitudes from clause-failing evidence are **not comparable** to magnitudes
+> from clause-passing evidence. When a clause-passing candidate is ready, it
+> ships first, whatever the size of the clause-failing alternative.
+
+### The rule itself is now stronger, not weaker
+
+This is its first **prospective** test. It said clause (c) failed; the call
+failed. Its record is now **6 independent retrodictions + 1 prospective
+confirmation** — a materially better position than at the start of the session,
+bought for one upload. The caveat was also written down *before* the score
+arrived, which is why the post-mortem is clean rather than a reconstruction.
+
+Queued behind it: the cold-prior refinement (ordinal `guc` + `tanim_len`,
+−0.0039, model-free, 5/5 cutoffs, warm rows bit-identical) — already
+implemented and switched off in the notebook's config cell as
+`F.PRIOR_ACTIVE_ORDINAL_GUC` / `F.PRIOR_ACTIVE_EXTRA_LAYERS`.
+
+## #8: landed, and it is the most instructive flat result on record
+
+Base is #6 (1.04236) again — `DROP_COLD_TRAIN = False`. One change:
+
+```python
+F.PRIOR_ACTIVE_ORDINAL_GUC  = True
+F.PRIOR_ACTIVE_EXTRA_LAYERS = [(("tanim_len",), 40.0)]
+```
+
+Predicted **−0.0039**, on the same evidence shape as #6: model-free,
+out-of-sample on genuinely-cold meters, winning **5 of 5** cutoffs
+(cold RMSLE 1.9136 → 1.9036, cold R² 0.166 → 0.174).
+
+**The post-processing property is proven, not asserted.** Rebuilding the full
+test matrix at the real cutoff with the switches off and on: of the **165
+columns the model actually receives, zero change** — `g_nested_active` is not
+among them. Only that column moves (mean −0.012, sd 0.344, all 714,688 rows),
+and it is consumed solely by `train.cold_prior_log`. So training, the feature
+set and `ROUNDS = 2000` all stay exactly as calibrated.
+
+*Caveat on "bit-identical" claims generally:* a file-level diff of two
+submissions will not show bit-identity even when the design guarantees it,
+because a `train.py --full` run and a notebook run of the same recipe differ by
+LightGBM run-to-run float variation (measured here: warm sd 0.0011, max 0.0277).
+Verify the property on the **feature matrix**, as above, not on the CSVs.
+
+Gates: `check_leakage` (passes with the switches both off and on),
+`check_submission`, `season_check` (Jul−May +0.436, shortfall −0.123 — identical
+to #6, as it must be since warm rows are model-unchanged).
+
+**Re-validated 2026-08-30** after the `--early-stop` change to `train.py`. Both
+notebooks were regenerated (they embed `src/`) and the shipping notebook was
+re-run end to end: config cell unchanged, 3,537,347 train rows / 165 features /
+77 external unchanged, leakage all six groups pass, `check_submission` PASS,
+`season_check` byte-identical. The harness change touches `run_folds` only —
+`run_full` never had a validation set — and `fit()` gained one optional kwarg
+that defaults to the previous behaviour. Prediction mean moved 1849.9 → 1849.6,
+which is LightGBM run-to-run float variation, not a recipe change.
+
+
+## Harness note (2026-08-30): every fold warm number before today was low
+
+The fold harness early-stopped on a validation set that included the cold rows
+`--cold-prior 0.0` discards. Fixed: `train.py --early-stop`, default `auto`
+(warm rows only whenever routing is on). Warm RMSLE, shipping configuration:
+
+| fold | old rule | fixed rule | fixed 2000 rounds (= what ships) |
+|---|---|---|---|
+| `aug_sep_2025` | 0.6518 | 0.6517 | 0.6518 |
+| `dec_mar_2026` | 0.7502 | **0.7152** | 0.7158 |
+| `sep_dec_2025` | 0.9466 | **0.8710** | 0.8714 |
+
+The fixed rule lands within 0.001 of the no-early-stopping arm on every fold,
+which is the only check that matters — `run_full` uses a fixed `ROUNDS=2000`.
+
+**This does not touch any ledger row.** Nothing on the board was ever selected
+by `best_iteration`; `ROUNDS=2000` came from `rounds_curve.py` and the #1/#3
+capacity pair. It does change two claims in `NEXT-STEPS.md`: `sep_dec_2025`
+beats the naive by 0.060 rather than losing to it, and `--base-margin lvl_est`
+never won the fold sum. Detail in `NEXT-STEPS.md` §8a.
+
+## Selecting the final submission is the same problem
+
+Kaggle scores a private subset and lets you nominate finals. #6 = 1.04236, #8
+predicted ≈1.0385, a `--boundary` + `--cold-seas` stack ≈1.0359 — the whole
+spread is 0.0065, i.e. **2.6σ of paired noise at a 100% public board and 1.2σ
+at 20%**, so nominating on the public number is
+close to nominating on a coin flip. **Nominate on evidence shape**: the recipe
+whose every change passes the three clauses. That is the same rule that governs
+what ships, applied at the last decision instead of the first.
+
+
+## #8 post-mortem: the sign was right, the magnitude was not, and the upload could never have told us
+
+**Predicted −0.0039. Realised −0.00024.** New best, so the *decision* was right.
+But look at what the number is worth:
+
+| | vs 100% public | vs 30% | vs 20% |
+|---|---|---|---|
+| realised −0.00024 | **0.10σ** | 0.05σ | 0.04σ |
+| the *prediction* −0.0039 | **1.56σ** | 0.89σ | 0.71σ |
+
+**Both rows are the finding.** The realised move is indistinguishable from
+zero. And the predicted move was never more than 1.6σ either — so a result of
+−0.00024 does not refute −0.0039 (they are 1.46σ apart at a 100% board, less
+at any smaller share). **This upload was not capable of testing its own
+hypothesis, and that was knowable before it was sent.**
+
+### The error this session actually made
+
+`NEXT-STEPS.md` §8d, written *in the same session*, says: readability needs
+|Δ| ≳ 2σ = 0.005–0.011, so uploading `--boundary` (−0.0017) alone "returns a
+number in roughly [−0.006, +0.003] — you learn nothing and you have spent a
+run." **The identical argument applies to #8's −0.0039 and nobody applied it.**
+The readability test was enforced on the queue and not on the candidate already
+in flight.
+
+> **Two gates, not one.**
+> **(1) Classification** — does the evidence pass the three clauses? This tells
+> you whether to *believe* the estimate.
+> **(2) Readability** — is |E[Δ]| ≥ 2σ of paired noise? This tells you whether
+> the upload will *teach* you anything.
+>
+> #8 passed gate 1 and failed gate 2. A candidate that passes 1 and fails 2 is
+> still worth shipping when it is free — it is the score-maximising move — but
+> it must **not** be described as a test, and the framework must **not** be
+> updated on its result.
+
+### Clause-passing is necessary but not sufficient for MAGNITUDE
+
+#6 and #8 are the same shape of evidence — model-free, out-of-sample on
+genuinely-cold meters, five cutoffs, warm rows untouched — and they disagree:
+
+| | fold/model-free cold gain | board-inverted cold gain | ratio |
+|---|---|---|---|
+| **#6** `PRIOR_ACTIVE_DAYS` | −0.0264 (5 cutoffs: −0.022…−0.038) | **−0.0275** | **0.96×** |
+| **#8** ordinal `guc` + `tanim_len` | −0.0100 (5/5) | **−0.0006** | **~16×** |
+
+(#8 inverted onto the 22.16% cold share: test cold RMSLE 1.8415 → 1.8409.
+The 16× is itself unmeasurable at 0.10σ — the honest range is "somewhere
+between 1× and no effect at all.")
+
+So the three clauses buy the **sign** and rule out being wildly wrong in
+direction. They do **not** certify the size. The ledger has been treating
+"clause-passing" as a licence to quote a magnitude, and #8 says it is not.
+
+### A hypothesis for why, explicitly labelled as one
+
+#6 removed a **bias**: the prior was fitted on a fleet 13.8% of which had gone
+dark, under-estimating every cold meter by +0.319 log units. A mean shift on
+the whole target population.
+
+#8 improved **resolution**: better grouping inside the prior, cold R² 0.166 →
+0.174. Some meters move up, some down.
+
+*Hypothesis:* **bias corrections transfer their magnitude; resolution
+improvements at low R² may not**, because at R²≈0.17 the estimator is
+dominated by the 83% it does not explain, and re-ranking within the explained
+17% barely moves squared error on a fresh population.
+
+This is fitted to **n=2** and §7 explicitly warns against exactly this move
+("three folds, four candidate explanators... do not go looking for a fifth
+variable"). **Do not rank anything on it.** It is recorded because it is
+falsifiable — `--boundary` and `--cold-seas 1.35` are both bias corrections, so
+if the hypothesis is right they should transfer at ratio ≈1 — and because it
+predicts, correctly and in advance, that no further *resolution* work on the
+cold prior is worth an upload.
+
+### What #8 prices, and it is the most useful thing it bought
+
+Cold rows are 22.16% of the test frame. Holding warm error fixed and moving the
+cold estimator:
+
+| cold-row RMSLE | board RMSLE |
+|---|---|
+| 1.8409 — the shipped prior, after #6 and #8 | **1.0421** |
+| 0.3480 — an oracle given each meter's own true mean level | **0.6016** |
+| 0.2819 — oracle level + its own true month deviation | 0.5939 |
+
+**A perfect cold level estimator is worth 1.042 → 0.602.** That is the whole
+remaining game, and NEXT-STEPS §8c shows the information to claim it is not in
+the file. Against that scale, #8 moved cold RMSLE by 0.0006 — i.e. **0.04% of
+the available cold gap** — for one upload. Every further increment on this
+channel is invisible. §8's "stop and reallocate to the notebook" is confirmed
+by measurement rather than by argument.

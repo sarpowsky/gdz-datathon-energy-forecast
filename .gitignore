@@ -14,7 +14,13 @@ reports/figures/*
 !**/.gitkeep
 
 # --- local working notes, intentionally untracked ---
-docs/
+# `docs/*` not `docs/`: git does not descend into an excluded DIRECTORY, so a
+# negation under one never matches. Excluding the contents leaves the directory
+# walkable and lets the ledger through.
+docs/*
+# ...except the upload ledger: it is the only fold-to-test calibration we have,
+# and keeping it untracked is how it drifted into four versions.
+!docs/LEDGER.md
 CLAUDE.md
 NEXT-STEPS.md
 
