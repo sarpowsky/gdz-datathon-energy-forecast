@@ -24,6 +24,7 @@ One row per Kaggle notebook run. Record it at upload time, not later.
 | 6 | 2026-08-28 | #5 + `PRIOR_ACTIVE_DAYS = 91` (prior fitted on the active fleet) | 152 | **1.04236** |
 | 7 | 2026-08-29 | #6 + `DROP_COLD_TRAIN` (cold rows out of the training frame) | 152 | 1.05094 |
 | 8 | 2026-08-30 | #6 + ordinal `guc` + `tanim_len` in `g_nested_active` | 152 | **1.04212** |
+| 9 | 2026-08-30 | #8 + `BOUNDARY = True` (partial-read shift on 4,764 rows) | 152 | *pending* |
 
 ## #6: the first transfer estimate that landed
 
@@ -418,3 +419,82 @@ the file. Against that scale, #8 moved cold RMSLE by 0.0006 — i.e. **0.04% of
 the available cold gap** — for one upload. Every further increment on this
 channel is invisible. §8's "stop and reallocate to the notebook" is confirmed
 by measurement rather than by argument.
+
+
+## #9: prediction recorded before the upload
+
+**One change:** `BOUNDARY = True`. A deterministic log-space shift applied to
+the 4,764 test rows (0.667%) that are the first or last day of a meter's run —
+3,778 starts, 904 ends, 82 single-day. Constants `BOUNDARY_SHIFT`.
+
+**Predicted −0.0017, and the honest interval is [−0.0020, −0.0010].**
+
+Near-arithmetic rather than inferential: a known shift on a counted row set, in
+a metric that is a mean of squared log errors. Warm rows off the boundary are
+model-unchanged.
+
+| gate | verdict |
+|---|---|
+| (1) classification | **passes (a)(b)(c)** |
+| (2) readability | **fails** — 0.7σ at a 100% board, 0.3σ at 20% |
+
+Clause (c) is satisfied by construction here, which is rarer than it sounds: the
+shift constants *are* the full-history estimates, so the real cutoff is the
+estimation population rather than an extrapolation from it. Per §9a this is
+**ship because it is free, and do not call it a test.** Expect the score
+unchanged.
+
+**Gates, run 2026-08-30 on the shipping notebook end to end (9/9 cells clean).**
+`check_leakage` all six groups pass — including §6, which asserts the boundary
+shift is invariant to post-cutoff targets (3,772 of 444,076 rows shifted, none
+on the censored 2026-03-31 frame edge). `check_submission` PASS. `season_check`
+shortfall **−0.122** against #8's −0.123: unchanged to rounding, as it must be,
+since 0.667% of rows moved. Frame identical to #8 — 3,537,347 train rows, 165
+features, 77 external. `boundary correction: 4,764 rows (0.667%) shifted
+(start −0.622 / end −0.993 / solo −1.813)`, matching the counted row set
+exactly. Prediction mean 1849.6 → **1846.0**, the expected direction: every
+boundary shift is negative.
+
+### The stack was cut in half, and that is the session's actual result
+
+§8d/§9c queued `--boundary` **+ `--cold-seas 1.35`**. The second item is
+**withdrawn: it fails clause (c).** Full measurement in `NEXT-STEPS.md` §10.
+
+λ\* = 1.35 = 0.838/0.619 comes from 2025 commissioning cohorts. §8b had already
+shown that **commissioning batch size modulates how a new cohort behaves** on
+the level channel. Decomposing the seasonal channel the same way:
+
+| new-meter cohort, Jul−May 2025 | ramp | se | n | λ\* |
+|---|---|---|---|---|
+| batch <10 | 0.979 | 0.148 | 94 | **1.57** |
+| batch 10–49 | 0.668 | 0.169 | 16 | **1.07** |
+| **batch ≥50** | — | — | **0** | **not measurable** |
+
+against a cold **test** population that is 12.9% / 6.4% / **80.7%**.
+
+**λ\* was fitted at 0% big-batch and would have been applied at 80.7%**, on a
+dimension already known to modulate the effect. That is not interpolation, and
+it is #7's exact configuration — a clause-(c) failure carried in the queue with
+nobody having run the clause on it.
+
+Three things make this worth more than the 0.0009 it saves:
+
+1. **It is the rule's second prospective use and its first prevention.** #7
+   confirmed the rule by failing. This one stopped an upload before it was sent.
+   The record becomes 6 retrodictions + 1 prospective confirmation + 1
+   prospective prevention.
+2. **The bias fix reversed the sign of the evidence.** Before correcting for
+   partial-May denominators, the batch trend ran the other way (bigger batch →
+   bigger ramp), which would have made 1.35 an *under*-correction and supported
+   shipping. The measurement that decides the call is one bias fix deep.
+3. **The harness validated against the doc it then overturned** — it reproduces
+   §1's established (0.6245 vs 0.631) and Jan02–Mar14 (0.9336 vs 0.936) before
+   disagreeing about what follows from them. §1's own conclusion, *"λ=1.0
+   stands"*, was right; §8d promoted 1.35 out of §1's table without re-running
+   the clause.
+
+The n=16 cell does not *prove* big batches sit at λ≈1, and is not asked to:
+**n=0 at ≥50 settles clause (c) by itself.** What 10–49 adds is that the nearest
+measurable neighbour to the application population gives 1.07 ± 0.17 —
+consistent with 1.0 — while the 1.57 driving the recommendation comes from the
+12.9% tail.
