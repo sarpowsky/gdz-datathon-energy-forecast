@@ -42,10 +42,21 @@ geçmişe bakarak tahmin ediyoruz. Metrik: **RMSLE**.
    ovaları; en düz olanlar sahil-kentsel İzmir — klima hikâyesi tam tersini
    söylerdi. Sürücü olarak kök bölgesi toprak nemi eklendi (§4b).
 
-Bir de **ölçtüğümüz ama göndermediğimiz** bir karar var: log uzayında
-`0,7·model + 0,3·naif` karışımı. Üç fold'un ikisi onu onaylıyordu; liderlik
-tablosu reddetti. Neden yanıldığımızı ve bunun doğrulama tasarımı hakkında ne
-öğrettiğini §7b'de anlatıyoruz, çünkü bu çözümdeki en öğretici tek ölçüm.
+6. **Hangi kanıtın liderlik tablosuna aktarılacağını da ölçtük** — ve bu,
+   çözümün en aktarılabilir parçası. Dokuz yükleme, #6'dan itibaren skor
+   gelmeden **önce** yazılmış beklentiler, ve tutanı tutmayandan ayıran üç
+   şartlık bir sınıflandırma kuralı (§7b). Kural sekiz çağrının sekizini geriye dönük doğru
+   ayırıyor, bir kez önceden doğrulandı ve bir kez de bir yüklemeyi göndermeden
+   önce durdurdu (§7c).
+
+Bunun neden bir *sonuç* olduğunu gömmüyoruz: **iki kez,
+iyi kurulmuş bir çapraz doğrulama bizi yanlış yöne gönderdi** — α=0,7'lik naif
+karışımı (üç fold'un ikisi onayladı, liderlik tablosu 0,023 ceza verdi) ve soğuk
+satırları eğitimden çıkarma kararı (fold farkı −0,007…−0,018 vaat etti, tablo
++0,0086 verdi). İkincisinde beklentiyi **yüklemeden önce yazdık** ve şartın
+düştüğünü de önceden not ettik. §7b, bu iki yanılgıdan çıkardığımız üç şartlı
+transfer kuralını, kuralın sekiz çağrı üzerindeki sicilini ve asıl hatanın bir
+*sıralama* hatası olduğunu anlatıyor.
 
 Aşağıdaki her sayı `src/` altındaki betiklerle yeniden üretilebilir; komutlar
 ilgili sonucun yanında verilmiştir.
@@ -54,10 +65,18 @@ ilgili sonucun yanında verilmiştir.
 cells.append(md("""
 ## 0. Kurulum
 
-Bu defter Kaggle'da **yalnızca yarışma verisi ekli olarak** çalışır: ne ek bir
-Dataset, ne Utility Script, ne de açık internet gerekir. Aşağıdaki hücre,
-deftere gömülü olan `src/` modüllerini ve çevrimdışı hava durumu önbelleğini
-`/kaggle/working` altına açar.
+Bu defter Kaggle'da **iki girdiyle** çalışır; ne Utility Script ne de açık
+internet gerekir:
+
+| gereksinim | nasıl |
+|---|---|
+| yarışma verisi | Add Input → Competitions → **grid-up-datathon** |
+| hava durumu paneli | Add Input → Datasets → **gdz-weather-panel** (4 parquet dosyası) |
+
+Aşağıdaki hücre, deftere gömülü olan `src/` modüllerini `/kaggle/working`
+altına açar. Hava durumu panelleri Kaggle'ın defter kaynak sınırına sığmadığı
+için pakete konmaz, ayrı bir Dataset olarak eklenir; `config.find_input()`
+onları `/kaggle/input` altında adlarıyla bulur, sabit yol kullanmaz.
 
 Depo içinden çalıştırıldığında gömülü kopya değil gerçek `src/` kullanılır —
 yerelde denerken bayat kod test etmemek için. Hangisinin yüklendiği basılıyor.
@@ -317,11 +336,11 @@ edilmiş tarif olduğu gibi kalıyor.
 mekanizmanın öngördüğü şeklin tam olarak bu olması, sonucun bir ayar
 artefaktı değil gerçek olduğuna dair en iyi kanıtımız.
 
-**Mevsim terimini neden bıraktık.** Fold'lar soğuk sayaç için düz bir seviye
+**Mevsim terimini neden bıraktık.** Fold'lar soğuk trafo için düz bir seviye
 (λ=0) tercih eder. Bu bir yanılsama: test edilen sekiz kesimin dördünde
 `seas_dev` soğuk satırlarda tam olarak sıfırdır (geçmiş hedef aylara ulaşmıyor),
 kalan dördünde hedef pencere kıştır. Gerçek kesimde geçmiş 15 aylık olduğu için
-indeks Nis-Tem'i kapsıyor ve soğuk sayaçlar için **+0,625 log birimlik (×1,87)**
+indeks Nis-Tem'i kapsıyor ve soğuk trafolar için **+0,625 log birimlik (×1,87)**
 bir Tem−May rampası öneriyor; aynı aylarda 2025 gerçekleşmeleri **+0,647
 (×1,91)** veriyor. Yani kalibre. λ=0 yapmak 60.495 soğuk Temmuz satırını ~0,36
 log birim düşük tahmin ederdi. Bu, α=0,7 karışımını iki fold'da iyi gösterip
@@ -331,8 +350,169 @@ liderlik tablosunda 0,023 puana mal eden **aynı kapsama tuzağı** (§7b).
 2,0092 — daha kötü); yalnız soğuk satırlarla eğitilen ayrı model (1,9274 —
 önselden iyi değil); önseli boosting'in başlangıç skoru yapmak (fold toplamını
 kazanıyor ama **yaz fold'unu kaybediyor**, 0,8121'e karşı 0,7264); devreye alma
-partisi öznitelikleri (geçmişte güçlü, uygulanacağı soğuk sayaçlarda korelasyon
+partisi öznitelikleri (geçmişte güçlü, uygulanacağı soğuk trafolarda korelasyon
 ≈ 0); p7/p8 önekleri.
+"""))
+
+cells.append(md(r"""
+### 3e. Soğuk satırların EĞİTİMDEKİ rolü — ölçtük, gönderdik ve yanıldık
+
+Soğuk satırlar yönlendirildikten sonra ortaya bir soru çıkıyor: bu satırların
+**eğitimde** ne işi var? Test anında tahminleri atıldığına göre yönlendirildikleri
+satırlara yardım edemezler; buna karşılık bölünmeleri modeli hiç kullanmadığımız
+bir nüfusa doğru çekerler.
+
+**Sonucu baştan söyleyelim: bunu gönderdik ve liderlik tablosunda kaybettirdi**
+(1,04236 → 1,05094, yani **işaret yanlıştı**). Geri aldık. Bölümü silmiyoruz,
+çünkü hem yöntemi hem de yanılgının teşhisi bu çözümün en aktarılabilir parçası
+— tam hikâye §7b'de.
+
+**Karıştırıcı 1 — erken durdurma ölçtüğümüz şeyi bozuyordu.** Fold düzeneği,
+soğuk satırları *içeren* bir doğrulama kümesinde erken duruyordu. Oysa
+`COLD_PRIOR = 0.0` o satırların tahminlerini atıyor: yani durdurma kuralı,
+modeli hiç kullanmadığımız bir nüfus tarafından yönetiliyordu — ve sıcak
+satırlar için **çok erken** durduruyordu. Düzelttik: durdurma artık yalnızca
+sıcak satırları dinliyor (`train.py --early-stop`).
+
+| `dec_mar_2026`, sıcak RMSLE | best_iter |
+|---|---|
+| tüm satırlarda duruyor (eski) | 0,7502 · 237 tur |
+| **yalnızca sıcak satırlarda duruyor** | **0,7152 · 751 tur** |
+| hiç durmuyor, sabit 2000 tur (tam uyumun yaptığı) | 0,7158 · 2000 tur |
+
+Düzeltilmiş kural, sabit 2000 turun performansını **0,0006 farkla** geri
+veriyor; eski kural ise 0,035 kaybettiriyor. Yani **bu defterde daha önce
+bildirilmiş her fold sıcak sayısı kötümserdi** ve düzeneğin kendisi, ölçmeye
+çalıştığımız etkiden büyük bir yanlılık taşıyordu.
+
+**Karıştırıcı 2 — satır sayısı mı, soğukluk mu?** Bir çerçeveden %11 satır
+çıkarmak tek başına bir etki yaratabilir. Kontrol: `dec_mar_2026` üzerinde
+**aynı sayıda rastgele SICAK** satır çıkarıldığında sıcak RMSLE 0,7418; hiçbir
+şey çıkarmamak 0,7400. Fark yok — etki satır sayısından değil, satırların
+*soğukluğundan*.
+
+İki karıştırıcı da elendikten sonra, gemiye alınan yapılandırmada (sabit 2000
+tur, 2 tohum):
+
+| fold | eğitimdeki soğuk pay | tut | çıkar | Δ |
+|---|---|---|---|---|
+| `aug_sep_2025` | %6,8 | **0,6468** | 0,6692 | **+0,0225** |
+| `sep_dec_2025` | %8,6 | 0,8678 | **0,8655** | −0,0023 |
+| `dec_mar_2026` | %11,3 | 0,7233 | **0,7097** | **−0,0136** |
+| **gerçek tam uyum** | **%14,0** | | | |
+
+Soğuk payında monoton ve ~%8,7'de işaret değiştiriyor; gerçek kesim %14,0 ile
+eşiğin doğru tarafında görünüyor. **Ve tam olarak burada yanıldık:** %14,0 üç
+fold'un da *ötesinde*. Bunu yüklemeden **önce** yazdık, yine de gönderdik.
+Neden gönderdiğimiz ve neyi yanlış sıraladığımız §7b'de.
+"""))
+
+cells.append(md(r"""
+### 3f. Soğuk önselde geriye ne kaldı? Neredeyse hiçbir şey
+
+Yönlendirilen satırlar hâlâ toplam kare hatanın %60-70'i, ve yönlendirdiğimiz
+tahminci tek başına ~1,84 alıyor. O halde şu soruyu sonuna kadar götürdük:
+geçmişi olmayan bir trafo hakkında elimizde olan **her** özniteliği tek tek
+iç içe önsele bir katman olarak ekleyip beş kesimde örneklem dışı ölçtük.
+
+| eklenen katman | Δ soğuk RMSLE | kazandığı kesim |
+|---|---|---|
+| **sıralı `guc` + `tanim_len`** | **−0,0100** | **5/5** |
+| + `tanim_len` | −0,0061 | 4/5 |
+| + sıralı `guc` (`log1p`'te doğrusal) | −0,0050 | 4/5 |
+| + devreye alma ayı | −0,0034 | 4/5 |
+| + `tanim_p5` / `ilce`×`tanim_p4` | −0,0000 | 2/5 |
+| + `lok_depth` | +0,0005 | 3/5 |
+| + `ilce` (düz) | +0,0049 | 1/5 |
+| **+ büyük-parti bayrağı (≥50)** | **+0,0103** | **0/5** |
+| **+ parti-boyu kovası** | **+0,0207** | **0/5** |
+
+İki sonuç öne çıkıyor.
+
+**`guc` sıralı bir fiziksel büyüklük, 41 ilgisiz kova değil.** 50'den 35800'e
+uzanan bir trafo gücü. Kategorik katman her dereceyi *küresel* ortalamaya
+çekerek sıralamayı yok ediyor; testte hiç görülmemiş tek derece (30930) sıfır
+katkı verip trafoyu komşusu 32250 yerine genel önsele düşürüyor. `log1p(guc)`
+üzerinde doğrusal bir uyum ekseni koruyor. `tanim_len` ise `tanim_p6`'dan sonra
+geliyor: p6 gruplarında ortanca 3 trafo var ve sert büzülüyorlar, daha kaba bir
+gruplama artıkta hâlâ sinyal buluyor. İkisi birlikte soğuk R²'yi 0,166'dan
+**0,174**'e taşıyor ve beş kesimin beşinde kazanıyor.
+
+**Devreye alma PARTİSİ üyeliği ise aktif olarak zarar veriyor.** Bu bizim ayakta
+duran hipotezimizdi: 2026-05-11'de **1.326 trafo birlikte** devreye alınıyor,
+dolayısıyla bir "parti" olmalı ve o partinin ortak bir seviyesi olmalı. Ölçüm
+tersini söylüyor — beş kesimin **sıfırında** kazanıyor. Bu trafolar bir *tarih*
+paylaşıyor, bir *seviye* değil. (Daha önce parti *büyüklüğü*nü reddetmiştik;
+bu, üyeliğin kendisinin de taşımadığını gösteriyor.)
+
+Sonuç, negatif ama netleştirici: (`ilce`, önek, `tanim_len`, `lok_depth`,
+devreye alma tarihi, parti) altısında da soğuk R²'yi ~0,17'nin ötesine taşıyan
+hiçbir şey yok. **Kalan soğuk hata kullanılmamış bir sütunda değil.**
+
+Ama bu "indirgenemez" demek *değil* — ve ayrım önemli. Bir kâhine her soğuk
+trafonun kendi gerçek ortalama seviyesini verip aynı beş kesimde puanladık:
+
+| soğuk satır tahmincisi | RMSLE |
+|---|---|
+| gönderilen önsel | 1,9136 |
+| **kâhin: trafonun kendi gerçek ortalama log seviyesi** | **0,3480** |
+| kâhin seviye + kendi gerçek aylık sapması | 0,2819 |
+
+Kare cinsinden — ki RMSLE zaten odur — **soğuk kare hatanın %96,7'si seviye
+hatası.** Yalnızca 0,282'si trafo-ay içindeki günlük gürültü. Ödül gerçek ve
+devasa (1,91 → 0,35); onu alacak bilgi **dosyada yok**. `lokasyon`
+`İL>BÖLGE>İLÇE` olduğundan `ilce` zaten en ince coğrafi kırılım ve iki üst
+düzey tek başına `guc`'e yeniliyor. Aramayı burada durduruyoruz — tükenmiş olan
+sütunlar, problem değil.
+
+Seviye *dışındaki* kanalı da ölçtük: yeni devreye alınan bir trafo ilk
+haftalarında kendi yerleşik seviyesinin altında mı çalışıyor? Aynı ilçenin
+yerleşik trafolarına karşı — mevsim karıştırıcısını öldüren kontrol — 1.747 yeni
+trafoda **gün 0'da −0,656** (bu zaten bildiğimiz kısmi okuma), gün 1'den sonra
+**sıfır**: 8–14. günlerde −0,008, 22–30'da −0,001. Üstelik tek rampalı kohort
+*tek başına* devreye alınanlar; 2026-05-11'deki 1.326'lık parti — soğuk test
+satırlarının **%68'i** — tam olarak +0,000 gösteriyor.
+"""))
+
+cells.append(md(r"""
+Bu üç ölçüm bir arada hata bütçesini kapatıyor, ve bütçe bu çözümün her
+tasarım kararını açıklıyor: **en büyük tek blok, dosyadaki hiçbir sütunun
+ulaşamadığı soğuk trafo seviye hatası.**
+"""))
+
+cells.append(code(r"""
+# Kaynaklar: soğuk pay ve kare hata ayrıştırması jüri defteri §3 ve §7'de;
+# seviye/gürültü kırılımı beş kesimde kâhin ölçümünden (1,9136 -> 0,3480).
+COLD_SQ = 0.65          # soğuk satırların kare hatadaki payı (aralık %60-70)
+LEVEL_FRAC = 0.967      # ...bunun ne kadarı SEVİYE hatası (kâhin ölçümü)
+seg = [("sıcak trafolar", 1 - COLD_SQ, viz.GRAY),
+       ("SOĞUK — seviye hatası", COLD_SQ * LEVEL_FRAC, viz.RED),
+       ("soğuk — günlük gürültü", COLD_SQ * (1 - LEVEL_FRAC), viz.SEQ[0])]
+rows = [("test SATIRLARI", [("sıcak", 0.778, viz.GRAY), ("soğuk", 0.222, viz.RED)]),
+        ("KARE HATA", seg)]
+
+f, ax = viz.fig(8.0, 2.9)
+for yi, (lab, parts) in enumerate(rows):
+    left = 0.0
+    for nm, w, c in parts:
+        ax.barh(yi, w, left=left, height=0.52, color=c,
+                edgecolor=viz.SURFACE, linewidth=1.5)
+        if w > 0.05:
+            ax.annotate(f"{nm}\n{w:.0%}", (left + w / 2, yi), ha="center",
+                        va="center", fontsize=8.5,
+                        color="white" if c != viz.GRAY else viz.INK)
+        left += w
+ax.annotate("%2 — trafo-ay içi günlük gürültü,\nindirgenemez",
+            (0.995, 1.34), fontsize=8, color=viz.INK_MUTED,
+            ha="right", va="top")
+ax.set_yticks(range(len(rows)))
+ax.set_yticklabels([r[0] for r in rows], fontsize=9.5)
+ax.set_xlim(0, 1); ax.set_ylim(1.62, -0.45); ax.set_xticks([])
+for sp in ("top", "right", "bottom", "left"):
+    ax.spines[sp].set_visible(False)
+viz.title(ax, "Hata bütçesi: satırların %22'si, hatanın üçte ikisi",
+          "ve o üçte ikinin %97'si, hiçbir sütunun açıklamadığı bir SEVİYE hatası")
+plt.tight_layout(); plt.show()
 """))
 
 cells.append(md(r"""
@@ -612,6 +792,62 @@ raporlar ve aslında kendi kör noktasını ölçüyor olurdu.
 **Hiçbir fold, gerçek kesimin bileşimini yeniden üretemiyor**: 2025 yazını içeren
 15 aylık geçmiş ile Nis–Tem hedef penceresi bir arada. Bu boşluk yapısal ve
 üzerini örtmek yerine burada açıkça belirtiliyor.
+
+Ama "boşluk yapısal" bir itiraf, tasarım değil. Aşağıdaki bölüm, bu düzeneği
+yeniden kursak neyi başka türlü yapacağımızı yazıyor — ve §7b'de anlatacağımız
+iki yanılgının ikisi de tam olarak buradaki eksiklerden çıktı.
+"""))
+
+cells.append(md(r"""
+### 6b. Bu düzeneği yeniden kursak ne yapardık
+
+Bunu ayrı yazıyoruz çünkü fold tasarımındaki eksiklerimizi **sonradan**, iki
+başarısız yüklemenin ardından öğrendik (§7b) ve dersler tasarım bölümüne hiç
+geri dönmedi. Dördü de somut; ilk üçü yeni veri gerektirmiyor.
+
+**1. Eşit oy yerine ağırlıklı fold toplamı.** Şu anda üç fold'un RMSLE toplamını
+alıyoruz. α=0,7'lik karışım hatası (§7b) tam olarak bunun bedeliydi: iki fold
+lehte oy verdi, ikisi de naif temel modelin **mevsim görüşünün olmadığı**
+fold'lardı, ve gerçek teste yapısal olarak benzeyen tek fold hayır dedi. Ağırlık
+ölçülebilir bir büyüklük — naifin kendi-ayı kapsamasının teste (%36,4) uzaklığı
+— ve bugün hesaplanabilir: `dec_mar_2026` %35,7 ile ağırlığın neredeyse tamamını
+alırdı. Bu bir hiperparametre değil, fold'un teste benzerliğinin ölçüsü.
+
+**2. Kesimleri takvime göre değil, mekanizma değişkenine göre seçmek.** Bu, bu
+çözümün en aktarılabilir fikri ve biz onu yalnızca *aday seçiminde* kullandık.
+Üç şart (§7b) bir tahminin aktarılıp aktarılmayacağını söylüyor; (c) şartı,
+gerçek kesimin mekanizma değişkenindeki değerinin ölçülen noktaların **arasına**
+düşmesini istiyor. Fold'ları seçerken bu şartı hiç uygulamadık — kesimleri takvim
+uygunluğuna göre aldık, sonra her tahminde (c)'nin tutup tutmadığını tek tek
+kontrol etmek zorunda kaldık. Doğrusu tersi: kesim kümesini, ilgilenilen
+mekanizma değişkeninin gerçek kesimdeki değerini **kuşatacak** biçimde seç.
+O zaman (c) kurulum gereği sağlanır ve ihlâlleri yakalamak için ayrı bir
+denetime gerek kalmaz. #7'nin soğuk payı (%14,0) üç fold'un da (%6,8 / %8,6 /
+%11,3) ötesindeydi; bunu kuşatan bir dördüncü kesim **eklenebilirdi** ve o
+yükleme hiç gönderilmezdi.
+
+**3. Durdurma kuralını bir kapı hâline getirmek.** Doğrulama kümemiz, tahminlerini
+zaten attığımız soğuk satırları içeriyordu; iki fold'u %8–13 tur sayısında
+kesiyordu ve bu defterdeki *bütün* sıcak sayıları kötümser yapmıştı (§7).
+Bunun bir anekdot değil, koşulan bir denetim olması gerekirdi: **erken durdurmayı
+süren satır kümesi, puanladığın satır kümesine eşit mi?** Tek satırlık bir
+onaylama, üç fold'un ikisinde 0,035–0,076 RMSLE değerinde.
+
+**4. Ve gerçekten yeni veri isteyen iki şey.** Bunlar dürüstlük gereği ayrı:
+
+- *Nis–Tem hedefi + ≥1 yıl geçmiş* aynı anda ancak **ikinci bir yıllık geçmişle**
+  mümkün. Bu dosyada yok ve hiçbir düzenekle üretilemez.
+- *Soğuk seviye.* §3f ödülü ölçüyor: kâhin seviyeyle soğuk RMSLE 1,91 → 0,35,
+  liderlik tablosunda 1,042 → 0,602. Denediğimiz her sütun soğuk R²'yi 0,174'te
+  bırakıyor, çünkü dosyadaki sütunlar trafonun **dağıtım hiyerarşisindeki yerini**
+  anlatıyor, **ne beslediğini** değil. §4b'nin bulgusu tam da burada işe yarıyor:
+  Ege'de yaz rampasını sulama sürüyor, yani filo en az iki tüketim rejimine
+  ayrılıyor — sulama ve değil — ve hiç geçmişi olmayan bir trafonun hangisinde
+  olduğunu işaretleyen tek bir sütun yok. **Bir sonraki veri turu için
+  istediğimiz sütun bu: abone sınıfı / tarife tipi ya da bağlı yük.** Bunun
+  ölçülmüş değil, mekanizmadan türetilmiş bir hipotez olduğunu belirtelim —
+  ama test edilebilir bir hipotez ve ödülün büyüklüğü onu bu listedeki her
+  şeyden değerli kılıyor.
 """))
 
 cells.append(md(r"""
@@ -679,7 +915,7 @@ ek sütun, bilgilendirdiğinden fazlasını seyreltiyor.
 
 **Ve sonra daha da dürüst olmak zorunda kaldık.** A/B'yi soğuk yönlendirme
 açıkken tekrarladık — yönlendirme soğuk satırları öznitelik kümesinden bağımsız
-kıldığı için bu, tarımsal bloğun *yalnızca sıcak sayaçlarda* ne yaptığını
+kıldığı için bu, tarımsal bloğun *yalnızca sıcak trafolarda* ne yaptığını
 temiz biçimde ölçüyor:
 
 | fold | `agrilite` | `noagri` |
@@ -701,18 +937,52 @@ gerekçesi mekanizma (işaret deseni iki bağımsız koşumda da yazı kazanıp 
 kaybediyor — Aralık'ta pompa çalışmaz) ve analitik değeri; ölçülmüş bir puan
 kazancı değil. Ölçüm desteklemediği hâlde kazanç iddia etmemeyi tercih ediyoruz.
 
-**Saf model, mevsim geçişinde naif temel modele yeniliyor** — `sep_dec_2025`
-üzerinde 1,322'ye karşı 1,278. Dış veri farkı daraltıyor (base kolu 1,364) ama
-kapatamıyor; sebebi yapısal: modelin eğitim bloklarında hedef aylara ait gözlem
-yok. Gerçek ufuk yılın en dik mevsim geçişi olduğu için bu, tablodaki en can
-sıkıcı satır — ve §7b'de anlatılan denemenin sebebi.
+**Ve bu tablodaki en can sıkıcı satırı düzeltmek zorunda kaldık.** Daha önce
+"saf model, mevsim geçişinde naif temel modele yeniliyor — `sep_dec_2025`
+üzerinde 1,322'ye karşı 1,278" diye rapor etmiştik. O ifade iki bakımdan
+yanlıştı ve ikisi de bizim düzeneğimizin kusuruydu:
+
+| `sep_dec_2025`, genel RMSLE | model | naif |
+|---|---|---|
+| yönlendirmesiz, eski durdurma kuralı (rapor edilen) | 1,3216 | **1,2779** |
+| yönlendirmeli, eski durdurma kuralı | **1,2205** | 1,2357 |
+| **yönlendirmeli, düzeltilmiş durdurma kuralı (gemiye alınan)** | **1,1753** | 1,2357 |
+
+Birincisi *gönderdiğimiz yapılandırma değil* — soğuk yönlendirme açık gidiyor.
+İkincisi, §3e'deki erken durdurma kusuru: kural soğuk satırlarda duruyordu ve bu
+fold'u **155 turda** kesiyordu; yalnızca sıcak satırlarda durdurduğumuzda 1.942
+tura gidiyor ve sıcak RMSLE 0,9466'dan **0,8710**'a düşüyor. Yani model o fold'da
+naifi kaybetmiyor, **0,060 farkla kazanıyor** — eski sonuç yetersiz eğitilmiş bir
+modeli ölçüyormuş.
+
+Bunu silmek yerine yazıyoruz, çünkü ders düzeneğe dair: **doğrulama kuralınızın
+hangi satırlar tarafından yönetildiğini kontrol edin.** Bizimki, tahminlerini
+zaten attığımız bir nüfus tarafından yönetiliyordu ve bu defterdeki *bütün* fold
+sıcak sayılarını kötümser yapmıştı.
 """))
 
 cells.append(md(r"""
-## 7b. Ölçtüğümüz, gönderdiğimiz ve geri aldığımız
+## 7b. Hangi kanıt liderlik tablosuna aktarılır? Ölçtük.
 
-Bu bölüm çözümün en öğretici parçası: iyi kurulmuş bir çapraz doğrulamanın
-bizi yanlış yöne göndermesi ve bunu nasıl yakaladığımız.
+**Bu bölümün sonucu, hikâyesinden önce geliyor.** Dokuz yükleme yaptık;
+#6'dan itibaren her birinin beklentisini **skor gelmeden önce** yazdık, ve
+tutanı tutmayandan ayıran şeyin ne olduğunu aradık. Bulduğumuz şey bir model iyileştirmesi değil, bir **sınıflandırma
+kuralı**: bir ölçümün liderlik tablosuna aktarılıp aktarılmayacağı, ölçümün
+büyüklüğünden değil **şeklinden** okunuyor. Kural üç şarttan ibaret (aşağıda),
+ve sicili şu:
+
+| | sayı |
+|---|---|
+| geriye dönük doğru sınıflandırdığı çağrı | **8/8** (5 yanlış, 3 doğru) |
+| **önceden** yaptığı ve tutan sınama | 1 (#7: "geçmez" dedi, geçmedi) |
+| **önceden** bir yüklemeyi durdurması | 1 (`--cold-seas`, §7c) |
+
+Ve kuralın kendi sınırı da ölçüldü: **üç şart İŞARETİ satın alıyor, BÜYÜKLÜĞÜ
+değil** (#6 ile #8 aynı şekle sahip, aktarımları 0,96× ve ~16×).
+
+Aşağısı bu kuralı üreten kanıt — iki başarısız yükleme, keşfedildikleri sırayla.
+Bunları silmek yerine yazıyoruz çünkü kuralın *değeri* tam olarak burada:
+ikisini de, gönderilmeden önce, kural elimizde olsaydı durdurabilirdik.
 
 **Tur sayısı.** Tam eğitimde doğrulama kümesi yok, dolayısıyla erken durdurma
 da yok — tur sayısı elle sabitlenmek zorunda. İlk gönderimde bu sayı (1200) bir
@@ -794,26 +1064,235 @@ benzeyen tek fold hayır dedi. Üstelik gerçek kesimde naif, her trafonun **sı
 **Alınan ders:** bir fold'a, naifinin kendi-ayı kapsaması teste ne kadar
 benziyorsa o kadar ağırlık ver — eşit oy değil.
 
-### Liderlik tablosu defteri
+### Liderlik tablosu defteri — sekiz yükleme
 
-Elimizdeki tek kalibrasyon bu üç ölçüm:
+Elimizdeki tek fold→test kalibrasyonu bu. Her satır bir Kaggle koşumu ve
+**skor gelmeden önce** bir tahmin kaydedildi.
 
-| # | yapılandırma | öznitelik | RMSLE |
+| # | önceki en iyiye göre değişiklik | RMSLE |
+|---|---|---|
+| 1 | `num_leaves=63`, 1200 tur, karışım yok | 1,06963 |
+| 2 | `num_leaves=31`, 800 tur, **karışım α=0,7** | 1,09317 |
+| 3 | `num_leaves=31`, **2000 tur**, karışım yok | 1,06782 |
+| 4 | #3 + **tam** tarımsal blok | 1,06807 |
+| 5 | #3 + `agrilite` + iç içe önsel + soğuk yönlendirme | 1,05316 |
+| 6 | #5 + önseli **hâlâ ölçüm gönderen** filoya kur | **1,04236** |
+| 7 | #6 + soğuk satırları eğitimden çıkar | 1,05094 |
+| 8 | #6 + önselde sıralı `guc` + `tanim_len` | **1,04212** |
+| 9 | #8 + `--boundary` (kısmi okuma düzeltmesi) | *beklemede, −0,0017 bekliyoruz* |
+
+**Yaprak sayısı ile tur sayısı tek bir düğme** (#1→#2→#3). Etkin kapasite ≈
+`num_leaves × tur`: #1 = 75.600, #2 = 24.800 (0,33 katı), #3 = 62.000. #2'de
+ikisini birden kısmak çöküşü yarattı.
+
+**Ve küçük hareketler okunamaz.** Liderlik tablosu iki gönderimi *aynı*
+satırlarda karşılaştırdığı için önemli olan büyüklük, tek bir skorun sd'si
+değil **farkın** sd'sidir. Fold tahminlerini trafo bazında yeniden örnekleyip
+(hatalar trafo içinde kümeleniyor, her trafo ~122 satır) test çerçevesine
+ölçekleyerek:
+
+| liderlik tablosunun test payı | tek skorun sd'si | **farkın sd'si** |
+|---|---|---|
+| %100 | 0,0288 | **0,0025** |
+| %30 | 0,0526 | 0,0044 |
+| %20 | 0,0644 | 0,0055 |
+
+Eşleştirilmiş sd her payda ~11 kat küçük. Buna göre #5 (5,8σ) ve #6 (4,2σ)
+gerçek; **#4 vs #3 tarımsal A/B'si 0,05σ**, yani liderlik tablosu tarımsal
+bloğu hiçbir zaman kullanılabilir bir hassasiyetle ölçmedi (§7'deki "puan
+olarak nötr" sonucu buradan geliyor); #3 vs #1 de 0,7σ ile gürültünün içinde.
+
+### İkinci yanılgı: #7'yi önceden kaydettik, yine de gönderdik
+
+Soğuk satırları eğitimden çıkarmayı (§3e) **−0,007 ile −0,018 arası** bir kazanç
+bekleyerek gönderdik. Gerçekleşen **+0,00858** — işaret yanlış. Sıcak satırlara
+çevrildiğinde (soğuk satırların #6 ile birebir aynı olduğu doğrulandı) sıcak
+RMSLE **≈ +0,016** hareket etti; eşleştirilmiş gürültüye karşı 3,4σ. Gerçek bir
+gerileme, gürültü çekilişi değil. Geri alındı.
+
+Ardından iki mekanizma sınandı ve **ikisi de reddedildi**: (i) soğuk satırlar
+orta kesimlerde yoğunlaştığı için çerçeveyi yeniden ağırlıklandırıyor olabilir
+— gerçek, ama etki *lehte* yönde çalışıyor (Nis–Tem hedef payı %12,17 → %13,19);
+(ii) soğuk satırlar, ince geçmişli sıcak trafoların da geçtiği NaN dalını
+çapalıyor olabilir — ≤60 gözlemli sıcak pay monoton değil (%25,5 / %16,8 /
+%15,7 / %5,5).
+
+**Dürüst sonuç: ölçtüğümüz hiçbir değişken işareti öngörmüyor.** Üç fold ve dört
+aday açıklayıcıya her zaman bir hikâye uydurulabilir; gerçek kesimdeki tersine
+dönüş, uydurulduğunun kanıtı. **Beşinci bir değişken aramıyoruz** — ders eksende
+değil, aşağıdaki sıralama kuralında.
+
+### Kural: hangi kanıt aktarılır, hangisi aktarılmaz
+
+İki yanılgıyı yan yana koyunca ortak yapı çıkıyor. Bir ölçüm liderlik tablosuna
+ancak şu üç şart birlikte sağlanırsa aktarılıyor:
+
+**(a)** ölçüm bir *fold skoru farkı* değil, **modelden bağımsız**;
+**(b)** mekanizması **gerçek kesimde ölçülebilir**;
+**(c)** gerçek kesimin o mekanizma değişkenindeki değeri, ölçülen noktaların
+**arasına düşüyor** — ötesine değil.
+
+Kuralı kayıttaki her çağrıya geriye dönük uyguladık:
+
+| çağrı | (a) | (b) | (c) | kural | sonuç |
+|---|---|---|---|---|---|
+| `tanim_p6`+`guc` örneklem içi R²=0,594 | yok | yok | yok | geçmez | **yanlış** (0,031) |
+| α=0,7 karışımı | yok | var | **yok** (%0 → %36,4) | geçmez | **yanlış** (+0,023) |
+| devreye alma kohort büyüklüğü | yok | yok | — | geçmez | **yanlış** (kor ≈ 0) |
+| `tanim_p3..p6`'yı düşürmek | yok | — | — | geçmez | **yanlış** (sıra değişince tersine döndü) |
+| #5 yönlendirme büyüklüğü | yok | yok | **yok** (243g → 455g) | geçmez | **yanlış** (−0,0147) |
+| iç içe önsel katmanları | var | var | var | geçer | **tuttu** (5/5) |
+| #6 aktif-filo önseli | var | var | var (%13,8 ∈ [%3,1; %15,9]) | geçer | **tuttu** (−0,0108) |
+| **#7 soğuk satırları çıkar** | **yok** | var | **yok** (%14,0 > %11,3) | **geçmez** | **yanlış** (+0,0086) |
+
+**Beş bağımsız yanlış çağrı, üç doğru.** İkisi kuralın *türetildiği* vakalar,
+yani gerçekten bağımsız skor 3 yanlış / 3 doğru — ve #7, kuralın ilk
+**önceden** yapılmış sınaması: şartın düştüğünü yüklemeden önce yazdık.
+
+### Asıl hata bir sıralama hatasıydı
+
+Aynı oturumda iki aday hazırdı:
+
+| | şartlar | beklenen |
+|---|---|---|
+| soğuk önsel iyileştirmesi | **(a)(b)(c) hepsi geçiyor** | −0,0039 |
+| **soğuk satırları çıkar (#7)** | (a) ve (c) düşüyor | −0,007 … −0,018 |
+
+**#7 beklenen değere göre öne alındı** — yani kendi kuralımızın "güvenilmez"
+dediği bir tahmin, güvenilir olanı yalnızca *daha büyük* olduğu için geçti.
+
+> **Kural:** şartı düşen bir kanıttan gelen büyüklükler, şartı geçen bir
+> kanıttan gelen büyüklüklerle **kıyaslanabilir değildir.** Şartı geçen bir
+> aday hazırsa, alternatifin büyüklüğü ne olursa olsun önce o gönderilir.
+
+Bu, #7'nin satın aldığı asıl şey; ve bir sonraki yüklemenin (#8) sırasını
+belirleyen de bu oldu. **#8 gönderildi ve 1,04236 → 1,04212 yaptı: yeni en iyi
+skor, ama beklediğimizin 16'da biri.**
+
+### Ve #8, kuralın kendisini bir kez daha daralttı
+
+#6 ile #8 *aynı* kanıt şekline sahip: modelden bağımsız, örneklem dışı, gerçekten
+soğuk trafolarda, beş kesimin beşinde. Yine de aktarımları uyuşmuyor:
+
+| | ölçülen soğuk kazanç | tabloya yansıyan | oran |
 |---|---|---|---|
-| 1 | `num_leaves=63`, 1200 tur, karışım yok | 145 | 1,06963 |
-| 2 | `num_leaves=31`, 800 tur, **karışım α=0,7** | 152 | 1,09317 |
-| 3 | `num_leaves=31`, **2000 tur**, karışım yok | 152 | **1,06807** |
+| **#6** önseli aktif filoya kur | −0,0264 | **−0,0275** | **0,96×** |
+| **#8** sıralı `guc` + `tanim_len` | −0,0100 | **−0,0006** | **~16×** |
 
-İkinci ders buradan: **yaprak sayısı ile tur sayısı tek bir düğme.** Etkin
-kapasite ≈ `num_leaves × tur`: #1 = 75.600, #2 = 24.800 (0,33 katı), #3 =
-62.000. #2'de ikisini aynı anda kısmak çöküşü yarattı; çarpımı geri getirmek
-puanı geri getirdi.
+Yani **üç şart İŞARETİ satın alıyor, BÜYÜKLÜĞÜ değil.** Bunu #8 göndermeden
+önce söyleyebilirdik ve söylemedik — asıl ders bu:
 
-Üçüncü ders, dürüstlük payı: **#3, #1'i yalnızca 0,00156 geçiyor ve bu gürültünün
-içinde.** Satır hataları bağımsız sayılırsa 4σ, ama hatalar trafo bazında güçlü
-biçimde kümeleniyor (her trafo ~122 satır); trafo içi korelasyon 0,3–0,6
-alındığında 0,5–1,7σ'ya iniyor. Yani #1 ile #3 ayırt edilemez. Kesin olarak
-bildiğimiz tek şey #2'nin kötü olduğu — o fark kümelenme altında bile ~18σ.
+> **Tek kapı değil, iki kapı.** (1) *Sınıflandırma:* kanıt üç şartı geçiyor mu?
+> Bu, tahmine **inanıp inanmayacağını** söyler. (2) *Okunabilirlik:*
+> beklenen etki, eşleştirilmiş gürültünün 2σ'sından büyük mü? Bu, yüklemenin
+> sana bir şey **öğretip öğretmeyeceğini** söyler.
+>
+> #8 birinci kapıyı geçti, ikincisinde kaldı: −0,0039 beklentisi %100 genel
+> tabloda bile yalnızca 1,6σ. Bedava olduğu için göndermek doğruydu; ama onu
+> bir *sınama* diye anlatmak yanlıştı.
+
+Bir hipotez — ve **n=2'ye uydurulmuş olduğunu açıkça yazıyoruz, hiçbir sıralama
+buna dayandırılmadı:** #6 bir **yanlılık** düzeltmesiydi (önsel, %13,8'i ölmüş
+bir filoya kurulduğu için her soğuk trafoyu +0,319 log birim düşük tahmin
+ediyordu — tüm nüfusa ortak bir kayma). #8 ise bir **çözünürlük** iyileştirmesi:
+soğuk R² 0,166 → 0,174, kimi trafo yukarı kimi aşağı. R²≈0,17'de tahminciye
+açıklanamayan %83 hükmettiği için, açıklanan %17'nin içinde yeniden sıralama
+yapmak yeni bir nüfusta kare hatayı neredeyse hiç oynatmıyor olabilir.
+"""))
+
+cells.append(md(r"""
+### 7c. Ve kural bir yüklemeyi göndermeden önce durdurdu
+
+Buraya kadarki her satır bir **ölüm sonrası inceleme**: kural, olan bitene
+geriye dönük bakıp doğru çıkıyor. Asıl sınav ise ileriye doğru. Bu, kuralın
+bir yüklemeyi *gönderilmeden* durdurduğu ilk vaka ve bu defterin en son
+eklenen bulgusu.
+
+Sıradaki yükleme için iki değişiklik kuyrukta duruyordu ve **ikisi de üç şartı
+geçiyor diye kayıtlıydı**: `--boundary` (−0,0017) ve soğuk önselin mevsim
+ağırlığını 1,0'dan **1,35'e** çıkarmak (−0,0009). λ\*=1,35 şuradan geliyordu:
+2025'te devreye alınan trafolar, yerleşik olanlardan **daha sert** rampa
+yapıyor (0,838'e karşı 0,619).
+
+Göndermeden önce (c) şartını yeniden koştuk: *gerçek kesimin değeri ölçülen
+noktaların arasına düşüyor mu?* Daha önce hiç sorulmamış bir eksen vardı —
+**devreye alma partisinin büyüklüğü.** Defterin başka bir yerinde (§3f) bu
+eksenin yeni trafo davranışını değiştirdiğini zaten ölçmüştük; mevsim kanalında
+kimse bakmamıştı. Baktığımızda:
+
+| yeni trafo kohortu, Tem−May 2025 | rampa | se | n | λ\* |
+|---|---|---|---|---|
+| parti <10 | 0,979 | 0,148 | 94 | **1,57** |
+| parti 10–49 | 0,668 | 0,169 | 16 | **1,07** |
+| **parti ≥50** | — | — | **0** | **ölçülemiyor** |
+
+Uygulanacağı nüfus — soğuk **test** trafoları — ise %12,9 / %6,4 / **%80,7**.
+
+**λ\* partinin %0 büyük olduğu yerde kestirilmiş, %80,7 büyük olduğu yere
+uygulanacaktı.** Bu bir ara değer değil; ölçülen aralığın tamamen dışında, ve
+üstelik etkiyi değiştirdiğini zaten bildiğimiz bir eksende. **#7'nin birebir
+aynı yapılandırması.** Değişiklik kuyruktan düşürüldü, λ 1,0'da kaldı.
+
+Üç ayrıntı bunu 0,0009 puanlık bir tasarruftan fazlası yapıyor:
+
+- **Düzeltilmemiş bir ölçüm göndermeyi desteklerdi.** Kısmi ay etkisini
+  (May'ta devreye giren bir trafonun Mayıs'ı eksiktir, o da rampanın paydası)
+  düzeltmeden önce parti eğilimi **ters** yönde okunuyordu — büyük parti = sert
+  rampa — ki bu 1,35'i *yetersiz* düzeltme yapardı. Kararı veren ölçüm, bir
+  yanlılık düzeltmesi kadar derinde.
+- **n=16 hücresi bir şey kanıtlamıyor ve kanıtlaması da gerekmiyor.** (c)
+  şartını ≥50'deki **n=0** tek başına düşürüyor. 10–49'un eklediği tek şey,
+  uygulama nüfusuna en yakın ölçülebilir komşunun 1,07 ± 0,17 vermesi — yani
+  1,0 ile uyumlu — buna karşılık öneriyi süren 1,57'nin %12,9'luk kuyruktan
+  gelmesi.
+- **Düzenek, çürüttüğü belgeye karşı önce doğrulandı:** aynı harness yerleşik
+  filoyu 0,6245 (kayıtlı: 0,631) ve Oca02–Mar14 kohortunu 0,9336 (kayıtlı:
+  0,936) olarak yeniden üretiyor. Sayılarda anlaşıp **sonuçta** ayrılıyoruz.
+
+Gönderilen tek değişiklik `--boundary`: birinci kapıyı geçiyor (kaydırma
+sabitleri *tam geçmiş* üzerinde kestirildiği için (c) tanım gereği sağlanıyor),
+ikinci kapıda kalıyor (0,7σ). Yani **bedava olduğu için gönderiliyor, sınama
+olduğu için değil** — ve skorun değişmemesini bekliyoruz.
+"""))
+
+cells.append(md(r"""
+Aşağıdaki grafik bütün tezi tek karede topluyor. Her satır bir çağrı: çubuk,
+**yüklemeden önce yazdığımız** beklenti aralığı; nokta, liderlik tablosunun
+verdiği cevap. Şartı düşen iki çağrıda nokta ya **20 kat** dar çıkıyor ya da
+**ters işaretli**. Ama en öğretici satır #8: şartların üçünü de geçiyor,
+işareti tutuyor, **ve büyüklüğü yine 16 kat küçük geliyor** (−0,0039 bekledik,
+−0,00024 aldık). Yani üç şart bize **işareti** veriyor; **büyüklüğü değil.**
+"""))
+
+cells.append(code(r"""
+CALLS = [   # (ad, tahmin aralığı, gerçekleşen, üç şart da geçiyor mu)
+    ("#5  soğuk yönlendirme paketi",  (-0.090, -0.020), -0.01466, False),
+    ("#7  soğuk satırları eğitimden çıkar", (-0.018, -0.007), +0.00858, False),
+    ("#6  önseli aktif filoya kur",   (-0.012, -0.005), -0.01080, True),
+    ("#8  önselde sıralı guc + tanim_len", (-0.0039, -0.0039), -0.00024, True),
+]
+f, ax = viz.fig(7.8, 3.6)
+ax.axvline(0, color=viz.INK_2, lw=1.2, zorder=2)
+for i, (nm, (lo, hi), real, ok) in enumerate(CALLS):
+    y = len(CALLS) - 1 - i
+    c = viz.BLUE if ok else viz.RED
+    ax.hlines(y, lo, hi, color=c, lw=7, alpha=0.28, zorder=3)
+    if lo == hi:
+        ax.plot([lo], [y], marker="|", ms=16, color=c, mew=2.5, zorder=4)
+    ax.plot([real], [y], "o", ms=9, color=c, mec="white", mew=1.4, zorder=5)
+ax.set_yticks(range(len(CALLS)))
+ax.set_yticklabels([c[0] for c in reversed(CALLS)], fontsize=9)
+ax.set_xlabel("Δ RMSLE  (negatif = iyileşme)")
+ax.set_xlim(-0.095, 0.020)
+ax.scatter([], [], s=70, color=viz.BLUE, label="üç şartı da geçiyor")
+ax.scatter([], [], s=70, color=viz.RED, label="en az bir şart düşüyor")
+ax.legend(loc="upper left", fontsize=8.5, framealpha=0.92,
+          bbox_to_anchor=(0.005, 0.62))
+viz.title(ax, "Şartlar İŞARETİ veriyor; BÜYÜKLÜĞÜ hiçbiri garanti etmiyor",
+          "çubuk = yüklemeden ÖNCE yazılan beklenti · nokta = gerçekleşen")
+ax.grid(axis="x", color=viz.GRID, lw=0.8, zorder=0)
+ax.set_axisbelow(True)
+plt.tight_layout(); plt.show()
 """))
 
 cells.append(md(r"""
@@ -822,22 +1301,61 @@ cells.append(md(r"""
 Açıkça yazıyoruz, çünkü her biri özel sıralama skoru için gerçek bir risk.
 
 1. **Yaz rampasında eksik tahmin kalmaya devam ediyor** — havaya göre
-   düzeltilmiş beklentiye kıyasla **−0,117 log birim** (Tem−May). Kontrolün
+   düzeltilmiş beklentiye kıyasla **−0,123 log birim** (Tem−May). Kontrolün
    naif hali — 2026 tahminini ham 2025 gerçekleşmeleriyle karşılaştırmak —
    *yanlı*: 2026 Nis–Tem'i 2025'ten hem daha serin hem daha yağışlı geçti ve
    ham farkın +0,088'i doğru davranış. `src/season_check.py` artık ikisini de
-   düzeltiyor. Dikkat çekici olan şu: nem terimini eklemek açığı **kapatmıyor,
-   0,115'ten 0,117'ye biraz açıyor** — çünkü Mayıs 2026 normaline göre
-   Temmuz'dan daha nemliydi. Yani sulama mekanizması gerçek ve modeli
-   iyileştiriyor, ama bu açık ondan sağ çıkıyor. Bilinen en büyük yanlılık bu.
+   düzeltiyor.
+
+   Bu açığı ayrıştırdık, çünkü iki farklı soru tek sayının içinde saklıydı.
+   **Mevsim indeksi düşük ölçekli değil:** dört ayda da bulunan sıcak
+   trafolarda `naive_log`'un ima ettiği Tem−May rampası **+0,701**, yani 2025
+   gerçekleşmesinin (+0,654) *üstünde*. Model **+0,436** tahmin ediyor. Açığın
+   tamamı, modelin sinyali küçültmesinden geliyor ve küçültme ölçülebilir:
+
+   ```
+   model_rampa ≈ 0,113 × naive_rampa + 0,356     (trafo başına, n=3.888)
+   trafo başına rampa sd:  model 0,249   naif 0,703   2025 gerçek 0,763
+   ```
+
+   **Peki bu küçültme yanlış mı? Hayır.** Ocak/Şubat/Mart hem 2025'te hem
+   2026'da var, dolayısıyla bir trafonun kendi ay sapmasının yıldan yıla ne
+   kadar kaldığı doğrudan ölçülebilir. Yıl içinde trendden arındırdıktan sonra
+   (ham korelasyon −0,46'dır, ama bu tamamen büyüyen bir trafonun ortak
+   ortalamaya göre iki yılı zorunlu olarak iki yana düşürmesinden gelen bir
+   artefakttır):
+
+   | | korelasyon | eğim |
+   |---|---|---|
+   | trafoya özgü mevsim şekli, 2025 → 2026 | 0,149 | **0,136** |
+   | ilçe indeksi | 0,220 | 0,208 |
+
+   Yani geçen yılın kendi ay sapmasının **optimal küçültme katsayısı ~0,14**;
+   model 0,113 kullanıyor. Gürültü payı içinde doğru. Bu aynı zamanda α=0,7'lik
+   naif karışımının liderlik tablosunda neden 0,023 kaybettirdiğinin daha
+   keskin açıklaması: karışım, trafo başına mevsim genliğini tam ağırlıkla geri
+   koyuyor, oysa o genlik yıldan yıla ~%86 gürültü.
+
+   Geriye kalan, **toplam** seviyedeki kesme terimi: aylık ortalamaları tam
+   düzeltmek ≈0,0026 RMSLE değerinde. Gerçek bir yanlılık, ama soğuk
+   başlangıcın bir mertebe altında — bu yüzden bunu artık "en büyük bilinen
+   yanlılık" diye sunmuyoruz.
 2. **Soğutma tepkisi, önemli olan yapılandırmada doğrulanabilir değil** (§6) ve
    gerçek kesimde trafoların yalnızca **%52,6'sı** için ölçülebiliyor. Toprak
    nemi sürücüsü bu tavanı **%79,7'ye** çıkarıyor (§4b) — kısıtı kaldırmıyor
    ama daraltıyor.
 3. **Soğuk başlangıç en büyük hata havuzu olmayı sürdürüyor** — test satırlarının
-   %22'si, sıcak satırların kabaca iki katı hatayla (`dec_mar_2026` üzerinde
-   RMSLE 1,92'ye karşı 0,99). Toplam kare hatanın yarısından fazlası hiç
-   görülmemiş trafolarda. Kalan asıl problem burası; daha fazla ince ayar değil.
+   %22'si, sıcak satırların kabaca iki katı hatayla. Yönlendirme ve ölü-filo
+   düzeltmesinden *sonra* bile toplam kare hatanın **%60-70'i** hiç görülmemiş
+   trafolarda: yönlendirdiğimiz önselin kendisi o satırlarda ~1,84 puanlıyor.
+   Önselin doğrusal ölçeği neredeyse doğru (gerçeğin önsele regresyon eğimi
+   0,906; en iyi küçültme w≈0,80 yalnızca −0,011 kazandırıyor), yani kalan hata
+   bir **kalibrasyon** hatası değil. Ama indirgenemez de değil: kâhin seviyeyle
+   soğuk RMSLE 1,9136 → **0,3480**, yani soğuk kare hatanın **%96,7'si seviye
+   hatası** (§3f). Kalan asıl problem burası ve **daha iyi kalibre edilmiş
+   değil, daha iyi bir soğuk tahminci** gerekiyor — ne var ki onu sağlayacak
+   bilgi bu dosyada yok: test ettiğimiz her sütun soğuk R²'yi 0,174'te
+   bırakıyor.
 4. **Tahmin edilmiş değil gözlenmiş hava durumu** (§4). Kurallara uygun ve beyan
    edildi, ama 2026-03-31'de kurulmuş gerçek bir sistemde tahmin verisi olurdu.
 5. **Tur sayısı ölçüm değil, ölçüme dayalı bir dış değerleme.** Eğriler fold

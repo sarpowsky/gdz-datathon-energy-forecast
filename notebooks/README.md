@@ -10,11 +10,24 @@ The notebook that runs on Kaggle and produces the leaderboard CSV. Judged only
 by RMSLE on the private leaderboard, so it is optimised for *running correctly
 in Kaggle's environment*, not for being read.
 
-Runs on Kaggle with **only the competition attached** — no Utility Script, no
-extra Dataset, no Internet. The `src/` modules and the cached weather panel are
-embedded in the notebook itself and unpacked to `/kaggle/working` by the first
-cell (see `_gen/README.md`). Attach the competition at
-`/kaggle/input/competitions/grid-up-datathon` and press Run All.
+Runs on Kaggle with **two inputs attached** — no Utility Script, no Internet.
+The `src/` modules are embedded in the notebook itself and unpacked to
+`/kaggle/working` by the first cell (see `_gen/README.md`); the weather panel is
+**not** embedded and comes from an attached Dataset.
+
+| input | how |
+|---|---|
+| competition | Add Input → Competitions → `grid-up-datathon` (mounts at `/kaggle/input/competitions/grid-up-datathon`) |
+| weather panel | Add Input → Datasets → **gdz-weather-panel** — the four parquet files from `data/interim/`, staged for upload in `data/processed/kaggle-weather-panel/` |
+
+Then press Run All. `config.find_input()` searches `/kaggle/input` by filename
+to a depth of `config.INPUT_SEARCH_DEPTH` (5), so the Dataset's slug and mount
+path do not matter — only that the four files are in it. The depth is what
+matters: Kaggle nests Datasets by owner
+(`input/datasets/<owner>/<slug>/<file>`), and a search two levels deep misses a
+correctly attached Dataset while reporting it as not attached. With no Dataset attached the notebook falls through to
+`weather.build()`, which needs Internet ON and reliably trips Open-Meteo's free
+quota (HTTP 429) part-way through; the download is not worth attempting.
 
 Runtime and memory limits still apply; the full fit builds ~3.5M training rows.
 

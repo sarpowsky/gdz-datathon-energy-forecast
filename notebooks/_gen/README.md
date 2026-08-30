@@ -9,17 +9,21 @@ The two shipped notebooks are **generated**, not hand-written JSON:
 
 Both write from any working directory and overwrite in place.
 
-## Self-contained by construction
+## Self-contained code, attached data
 
-Each notebook must run on Kaggle with **nothing attached but the competition** —
-no Utility Script, no extra Dataset, no Internet toggle. So `_common.py` builds a
-deterministic zip of
+Each notebook must run on Kaggle with **no Utility Script and no Internet
+toggle**. So `_common.py` builds a deterministic zip of every `src/` module the
+notebook transitively imports, base64s it into the first cell, and the notebook
+unpacks it to `/kaggle/working` at run time behind a sha256 check.
 
-- every `src/` module the notebook transitively imports, and
-- `data/interim/weather_daily.parquet` + `weather_clim.parquet`,
-
-base64s it into the first cell, and the notebook unpacks it to `/kaggle/working`
-at run time behind a sha256 check. That is why the `.ipynb` files are ~800 KB.
+The weather panel is **not** in that bundle. `install_source()` takes a
+`weather=` flag that would add the four `data/interim/weather_*.parquet` files,
+and both builders pass `weather=False`: 1.4 MB of parquet base64s to ~1.8 MB of
+cell source, which pushes the `.ipynb` past what Kaggle's editor loads
+comfortably and makes every regeneration a 2 MB diff. The panel ships as a
+Kaggle Dataset instead — see `notebooks/README.md` for the attach step. Flip the
+flag back only if the upload path stops being available; the code path still
+works.
 
 The module list is **computed**, not hand-maintained: `closure()` follows imports
 from the modules each notebook names in `NEEDS`. Add an import inside `src/` and

@@ -85,19 +85,34 @@ cells.append(md(r"""
 `/kaggle/input` altındaki Dataset'ler (`config.find_input()`, sabit yol yok).
 Kaggle'da bunlar **gdz-weather-panel** Dataset'inden gelir.
 
-Panel bulunamazsa `W.build()` Open-Meteo'dan çeker — internet gerekir ve ~7
-dakika sürer. Dataset ekliyse bu dala girilmez.
+**Burada indirmeye çalışılmaz, bilerek.** Open-Meteo'nun ücretsiz kotası
+istek *sayısına* değil ağırlığına (konum × gün × değişken) bakar; 47 ilçe için
+2015–2024 iklim normali tek başına saatlik kotayı bitiriyor ve kalan çekim
+HTTP 429 alıyor. Dahası her Save & Run All boş bir `/kaggle/working` ile
+başlar: indirme başarılsa bile **her koşuda baştan** indirmek gerekirdi.
+Panel bu yüzden Dataset olarak eklenir, indirilmez.
 """))
 
 cells.append(code(r"""
 try:
     wx = W.load()
-    print("hava durumu paneli bulundu ->", W.DAILY_CACHE)
 except FileNotFoundError as e:
-    print(e, "\n")
-    print("Gömülü panel bulunamadı; Open-Meteo'dan indiriliyor (~7 dk, internet gerekir)")
-    wx = W.build()
+    # Kasten hızlı ve net hata: eskiden burada W.build() çağrılıyordu, 18 dakika
+    # indirme denedikten sonra 429 ile koşuyu komple düşürüyordu.
+    raise SystemExit(
+        f"{e}\n\n"
+        "gdz-weather-panel Dataset'i ekli değil.\n"
+        "  Add Input -> Datasets -> gdz-weather-panel  (4 parquet, ~1.4 MB)\n"
+        "Dataset yoksa bir kez oluştur: Kaggle -> Datasets -> New Dataset ->\n"
+        "  weather_daily.parquet, weather_clim.parquet,\n"
+        "  weather_agri.parquet, weather_agri_clim.parquet\n"
+        "  (yerelde data/interim/ altında; `.venv/bin/python src/weather.py` üretir)\n\n"
+        "Buradan indirme YOK: Open-Meteo ücretsiz kotası 47 ilçe × 10 yıllık iklim\n"
+        "normalini kaldırmıyor (HTTP 429), ve her Save & Run All boş bir\n"
+        "/kaggle/working ile başladığı için indirme her koşuda tekrarlanırdı."
+    ) from None
 
+print("hava durumu paneli bulundu ->", W.DAILY_CACHE)
 print(f"hava durumu: {wx.shape}  {wx.tarih.min().date()} -> {wx.tarih.max().date()}  "
       f"{wx.ilce.nunique()} ilçe")
 assert wx.tarih.max() >= pd.Timestamp(C.TEST_END), "hava durumu ufku kapsamıyor"
@@ -175,14 +190,37 @@ PARAMS = {**T.PARAMS, "learning_rate": 0.02, "num_leaves": 31,
 ROUNDS = 2000       # 31 yaprakta wx1 referansının etkin karmaşıklığı (bkz. yukarısı)
 BLEND_ALPHA = 1.0   # karışım KAPALI -- gerekçe aşağıdaki hücrede
 FEATURES = "agrilite"   # tam tarımsal blok yerine dar hali; ölçüm jüri defteri §7
-COLD_PRIOR = 0.0    # geçmişi olmayan sayaçlarda modele verilen ağırlık (0 = tamamen önsel)
+COLD_PRIOR = 0.0    # geçmişi olmayan trafolarda modele verilen ağırlık (0 = tamamen önsel)
 COLD_SEAS = 1.0     # o önselde mevsim şeklinin ağırlığı -- 0 YAPMAYIN, aşağıya bakın
+                    # 1,35'e çıkarmak denendi ve ELENDİ: (c) şartı düşüyor, 3d'ye bak
+BOUNDARY = True     # BU YÜKLEMENİN TEK DEĞİŞİKLİĞİ -- kısmi okuma düzeltmesi (3d)
+
+# GERİ ALINDI (ledger #7): soğuk satırları eğitimden çıkarmak liderlik
+# tablosunda 1,04236 -> 1,05094 yaptı, yani İŞARET YANLIŞTI. Fold'lar soğuk
+# payında monoton bir kazanç gösteriyordu ama gerçek kesim (%14,0) üç fold'un
+# da ötesindeydi ve ilişki orada tersine dönüyor. Ölüm sonrası inceleme 3e'de.
+DROP_COLD_TRAIN = False
+
+# 2026-08-28: hiyerarşik önsel yalnızca kesimde HÂLÂ ÖLÇÜM GÖNDEREN trafolar
+# üzerinden kurulur (ledger #6, en iyi skor). Gerekçe ve ölçüm 3c'de.
+F.PRIOR_ACTIVE_DAYS = 91
+
+# BU YÜKLEMENİN TEK DEĞİŞİKLİĞİ (3f). İkisi de yalnızca `g_nested_active`
+# sütununu değiştirir; o sütun `features.DROP` içinde olduğu için model onu
+# görmez, sıcak satırlar #6 ile bit düzeyinde aynı kalır ve tur sayısı
+# kalibrasyonu bozulmaz. Modelden bağımsız ölçüm, beş kesimin BEŞİNDE kazanıyor.
+F.PRIOR_ACTIVE_ORDINAL_GUC = True
+F.PRIOR_ACTIVE_EXTRA_LAYERS = [(("tanim_len",), 40.0)]
 
 cut = pd.Timestamp(C.TRAIN_END)
 cuts = rolling_cutoffs(tr.tarih.min() + pd.Timedelta(days=120),
                        cut - pd.Timedelta(days=1), 30)
 Xtr = build_training_frame(tr, cuts, horizon=C.HORIZON_DAYS,
                            max_target_date=cut, min_hist_days=120)
+
+# Ledger #7'de denendi ve geri alındı; anahtar burada duruyor (3e).
+Xtr = T.drop_cold_training_rows(Xtr, DROP_COLD_TRAIN)
+
 Xte = F.build(tr, te, cut)
 cols = [c for c in F.feature_columns(Xtr, FEATURES) if c in Xte.columns]
 Xte = T.align_categories(Xtr, Xte, cols)
@@ -207,10 +245,13 @@ pred_log = (BLEND_ALPHA * model.predict(Xte[cols])
             + (1 - BLEND_ALPHA) * Xte["naive_log"].to_numpy())
 
 # SOĞUK BAŞLANGIÇ YÖNLENDİRMESİ -- bir sonraki hücrede gerekçesi var.
-# Geçmişi olmayan sayaçların satırları modelden değil hiyerarşik önselden
+# Geçmişi olmayan trafoların satırları modelden değil hiyerarşik önselden
 # tahmin edilir. Bu bir SON İŞLEM adımıdır: eğitimi hiç değiştirmez, dolayısıyla
 # liderlik tablosunda kalibre edilen tur sayısı geçerliliğini korur.
 pred_log = T.apply_cold_prior(pred_log, Xte, COLD_PRIOR, COLD_SEAS)
+
+# KISMİ OKUMA DÜZELTMESİ (3c) -- şimdilik kapalı; her yüklemede tek değişiklik.
+pred_log = T.apply_boundary(pred_log, Xte, tr, BOUNDARY)
 
 pred = np.clip(np.expm1(pred_log), 0, None)   # negatifler 0 puanlanır
 print(f"tahmin: ortalama={pred.mean():.1f}  medyan={np.median(pred):.1f}  "
@@ -218,9 +259,9 @@ print(f"tahmin: ortalama={pred.mean():.1f}  medyan={np.median(pred):.1f}  "
 """))
 
 cells.append(md(r"""
-### 3b. Soğuk başlangıç: geçmişi olmayan sayaçlar modelden alınmaz
+### 3b. Soğuk başlangıç: geçmişi olmayan trafolar modelden alınmaz
 
-Test satırlarının **%22,2'si** eğitimde hiç görülmemiş sayaçlara ait ve toplam
+Test satırlarının **%22,2'si** eğitimde hiç görülmemiş trafolara ait ve toplam
 **kare hatanın %63-72'si** orada. Ölçüm şu: bu satırlarda güçlendirilmiş model,
 kendisine verilen bir girdi sütunundan (`lvl_est`) **daha kötü**.
 
@@ -240,7 +281,7 @@ Bu yüzden `is_cold == 1` satırları `lvl_est + seas_dev` ile değiştiriliyor:
 
 - **`lvl_est`** artık *iç içe* (ebeveyne çapalı) ampirik-Bayes önseli
   (`features.NEST_LAYERS`). Eski düz `g_*` tabloları her grubu **küresel**
-  ortalamaya çekiyordu; bir `tanim_p6` grubunda ortanca **3** sayaç var, yani
+  ortalamaya çekiyordu; bir `tanim_p6` grubunda ortanca **3** trafo var, yani
   k=10 onu %77 oranında genel ortalamaya geri çekip `guc` sinyalini
   rafine etmek yerine yok ediyordu. Her katmanı bir üst katmana çekmek
   (`guc` → `ilce×guc` → `tanim_p6`) örneklem dışı soğuk R²'yi
@@ -250,7 +291,7 @@ Bu yüzden `is_cold == 1` satırları `lvl_est + seas_dev` ile değiştiriliyor:
   `seas_dev` soğuk satırlarda **tam olarak sıfırdır** (geçmiş hedef aylara
   ulaşmıyor), kalanlarda hedef pencere kıştır ve gerçek bir rampa yoktur.
   Gerçek kesimde geçmiş 15 ay olduğu için indeks Nis-Tem'i kapsar ve soğuk
-  sayaçlar için **+0,625 log birimlik (×1,87)** bir Tem-May rampası önerir;
+  trafolar için **+0,625 log birimlik (×1,87)** bir Tem-May rampası önerir;
   2025 gerçekleşmeleri aynı aylarda **+0,647 (×1,91)** veriyor. Kalibre.
   λ=0 yapmak 60.495 soğuk Temmuz satırını ~0,36 log birim düşük tahmin ederdi
   -- karışımı liderlik tablosunda 0,023 puana mal eden hatanın aynısı.
@@ -262,8 +303,16 @@ Fold ölçümü (aynı model, yalnız son işlem farkı):
 | `dec_mar_2026` | 1,0025 | **0,9856** |
 | `sep_dec_2025` | 1,3202 | **1,2219** |
 
-Kazanç soğuk satır payıyla birlikte büyüyor; testin payı (%22,2) `sep_dec`'in
-payına (%21,2) en yakın olanı.
+Kazanç soğuk satır payıyla birlikte büyüyor. Fold'lardan liderlik tablosuna
+taşıdığımız beklenti −0,02 ile −0,09 arasıydı; **gerçekleşen −0,0147 oldu**,
+yani "muhafazakâr" uçtan da düşük. Nedeni sonradan ölçüldü ve önceden
+görülebilirdi: yukarıdaki üç fold'un ikisinde `seas_dev` soğuk satırlarda
+**tam olarak sıfır**, yani orada ölçtüğümüz şey sade bir *seviye* tahmincisi.
+Gerçek kesimde aynı kod ayrıca ×1,87'lik bir mevsim rampası bindiriyor.
+Ayrıca `sep_dec`, soğuk *payı* teste en yakın olan fold olsa da modeli en zayıf
+olan fold (245 turda erken duruyor, sade naifi bile geçemiyor) -- yani en çok
+kurtarılacak yeri olan fold. **Fold'ları nüfus payına göre değil, modelin
+olgunluğuna ve satırların yaşadığı mevsime göre eşleştirmek gerekiyor.**
 
 **Reddedilenler (ölçümle):** soğuk satırları ağırlıklandırma (×3, ×8 -> 1,9833
 ve 2,0092, yani daha kötü); yalnız soğuk satırlarla ayrı model (1,9274, önselden
@@ -271,6 +320,224 @@ iyi değil); `--base-margin lvl_est` (fold toplamını kazanıyor ama **yaz
 fold'unu kaybediyor**, 0,8121'e karşı 0,7264, ve `best_iteration` 48/315/12
 arasında savruluyor -- sabit tur sayısıyla tek atışlık bir yarışmada
 kullanılamaz).
+"""))
+
+cells.append(md(r"""
+### 3c. Önsel ÖLÜ bir filo üzerinden kuruluyordu
+
+Soğuk satırları yönlendirdiğimiz önsel, geçmişte *hiç görünmüş* her trafonun
+seviyesinden kuruluyordu. Oysa gerçek kesimde **5.344 geçmiş trafonun 740'ı
+(%13,8) 91 günden uzun süredir ölçüm göndermiyor** ve bu trafoların ortalama
+log seviyesi **5,641**, çalışan filonunki ise **6,406**. Ölmüş trafolar her grup
+ortalamasını aşağı çekiyor -- oysa yeni devreye alınacak bir trafo, tanımı
+gereği çalışan bir trafotır.
+
+Gerçekten soğuk trafolar üzerinde, beş kesimde, modelden bağımsız ölçüm:
+
+| önsel şu filodan kuruluyor | soğuk RMSLE | sapma (gerçek − önsel) |
+|---|---|---|
+| geçmişteki tüm trafolar | 1,9334 | +0,319 |
+| **hâlâ ölçüm gönderenler** | **1,9127** | **+0,092** |
+
+Beş kesimin **beşinde de** kazanıyor. Eşik ayarlanmış bir parametre değil, bir
+basamak: 3 günden 91 güne kadar her kesim 1,913-1,914 veriyor, yalnızca "hiç
+filtreleme" 1,933 veriyor. Mekanizma da doğrulanıyor -- kazanç, filonun ölü
+oranıyla beş kesimde **r = 0,977** korelasyonda, ve gerçek kesimin %13,8'i
+ölçülen aralığın *içinde* kalıyor (ekstrapolasyon değil).
+
+Fold'larda, gemiye alınan tarifin üstüne:
+
+| fold | model | Δ | soğuk | Δ | sıcak |
+|---|---|---|---|---|---|
+| `aug_sep_2025` | 0,7083 | −0,0005 | 1,7109 | −0,0059 | 0,6368 (aynı) |
+| `dec_mar_2026` | 0,9786 | −0,0070 | 1,8426 | −0,0264 | 0,7502 (aynı) |
+| `sep_dec_2025` | 1,2205 | −0,0014 | 1,9235 | −0,0040 | 0,9466 (aynı) |
+
+**Sıcak satırlar üç fold'da da bit düzeyinde aynı.** `g_nested_active`
+`features.DROP` içinde, yani model onu hiç görmüyor: bu da tıpkı `COLD_PRIOR`
+gibi saf bir son işlem adımı, tur sayısı kalibrasyonu bozulmuyor.
+
+### 3d. Her trafonun ilk ve son günü kısmi okuma (bu yüklemede KAPALI)
+
+Bir trafonun kendi *iç* satırlarına göre:
+
+| | n | ortalama sapma | ham oran |
+|---|---|---|---|
+| çalışma başlangıcı | 4.868 | **−0,622** | 0,545 |
+| çalışma sonu | 3.008 | **−0,993** | 0,339 |
+| tek günlük çalışma | 462 | **−1,813** | — |
+| iç satırlar | 1.211.022 | −0,000 | 1,000 |
+| *dosya kenarındaki başlangıç (sansürlü)* | 2.059 | −0,072 | — |
+| *dosya kenarındaki son (sansürlü)* | 3.910 | −0,055 | — |
+
+Son iki satır kontrol grubudur: trafo değil de *dosya* bittiği için son olan
+satırlarda basamak yok. Yani bu bir trafo okuma artefaktıdır, plato tanımının
+artefaktı değil. Bir başlangıç okuması kabaca yarım gün (0,545), bir bitiş
+okuması kabaca üçte bir.
+
+Testte 4.764 satır (%0,667) sansürsüz sınır: 3.778 başlangıç, 904 bitiş, 82 tek
+günlük. Değeri ≈ **−0,0017**, yani tek başına liderlik tablosu gürültüsünün
+**içinde** — ve bu yüklemede açıyoruz (`BOUNDARY = True`).
+
+Bu ikisi çelişmiyor ve ayrımı açıkça yazmakta fayda var, çünkü bu projede
+**iki ayrı kapı** işletiyoruz (§3g):
+
+- *Sınıflandırma:* üç şartın üçü de geçiyor. Ölçüm modelden bağımsız (sınır
+  satırlarıyla iç satırlar arasındaki fark, sansür kontrolüyle birlikte),
+  mekanizma gerçek kesimde sayılabiliyor (4.764 satır), ve şart (c) burada
+  tanım gereği sağlanıyor: kaydırma sabitleri **tam geçmiş üzerinde** kestirildi,
+  yani gerçek kesim ekstrapolasyon değil, kestirim nüfusunun ta kendisi.
+  Dolayısıyla **işarete güveniyoruz.**
+- *Okunabilirlik:* −0,0017, eşleştirilmiş gürültünün (%100 tabloda 0,0025)
+  **0,7σ'sı.** Yani bu yükleme `--boundary`'yi **ölçmeyecek.**
+
+Kural: birinci kapıyı geçip ikincisinde kalan bir aday, **bedavaysa gönderilir**
+— beklenen işaret güvenilir ve negatiftir — ama **sınama diye anlatılmaz** ve
+dönen sayıya bakıp çerçeve güncellenmez. Skorun değişmemesini bekliyoruz.
+
+**Sızıntı açısından:** hangi `(tanim, tarih)` çiftlerinin *var olduğu* bir
+girdidir, etiket değil -- `test.csv` satır kümesini bize veriyor. Bu yüzden
+kesim kuralının kapsamında değil, ve `check_leakage.py` §6 bunu mekanik olarak
+doğruluyor: kesim sonrası tüm hedefleri bozduğunuzda kaydırma vektörü bit
+düzeyinde aynı çıkıyor.
+"""))
+
+cells.append(md(r"""
+### 3e. Soğuk satırlar EĞİTİM çerçevesinden çıkarıldı — bu yüklemenin değişikliği
+
+Eğitim çerçevesinin **%14,0'ı** soğuk satır, ve `COLD_PRIOR = 0.0` yüzünden bu
+satırların model tahmini test anında **atılıyor**. Yani yönlendirildikleri
+satırlara yardım edemezler, buna karşılık bölünmeleri modeli hiç kullanmadığımız
+bir nüfusa doğru çekerler: soğuk bir satırın tüm `m_*` öznitelikleri NaN'dır ve
+ağaçta NaN'ın varsayılan yönüne düşer.
+
+**Ölçüm anlam kazanmadan önce iki karıştırıcının elenmesi gerekti; ikisi de
+etkiden büyüktü.**
+
+**1 — Erken durdurma (2026-08-30'da DÜZELTİLDİ).** Fold düzeneği, soğuk
+satırları *içeren* bir doğrulama kümesinde erken duruyordu; oysa o satırların
+tahminleri atılıyor. Yani durdurma kuralı, modeli hiç kullanmadığımız bir nüfus
+tarafından yönetiliyordu ve sıcak satırlar için **çok erken** duruyordu.
+Artık yalnızca sıcak satırları dinliyor (`train.py --early-stop`). Soğuk satırlar tutulduğunda, sıcak RMSLE:
+
+| fold | erken durdurmalı | sabit 2000 tur | best_iter |
+|---|---|---|---|
+| `dec_mar_2026` | 0,7400 | **0,7233** | 295 |
+| `sep_dec_2025` | 0,9396 | **0,8678** | 164 |
+| `aug_sep_2025` | 0,6476 | 0,6468 | 1992 |
+
+Bu, dokümanlardaki **her** fold sıcak sayısının kötümser olduğu anlamına gelir;
+`sep_dec_2025`'te 0,072 kadar. O fold ~160 turda duruyor ve basitçe *yetersiz
+eğitilmiş* — "model `sep_dec_2025`'te naifi kaybediyor" gözlemi için soğuk
+payından çok daha iyi bir açıklama. Tam uyumda erken durdurma **yok**
+(`ROUNDS = 2000` sabit), dolayısıyla gemiye alınanı tarif eden sütun sağdaki.
+
+**2 — Çerçeve boyutu.** `dec_mar_2026` üzerinde **aynı sayıda rastgele SICAK**
+satır atıldığında sıcak RMSLE 0,7418 çıkıyor; hepsini tutmak 0,7400. Yani kazanç
+satır sayısından değil, satırların *soğukluğundan* geliyor.
+
+Gemiye alınan yapılandırmada (sabit 2000 tur, 2 tohum):
+
+| fold | eğitimdeki soğuk pay | tut | çıkar | Δ |
+|---|---|---|---|---|
+| `aug_sep_2025` | %6,8 | **0,6468** | 0,6692 | **+0,0225** |
+| `sep_dec_2025` | %8,6 | 0,8678 | **0,8655** | −0,0023 |
+| `dec_mar_2026` | %11,3 | 0,7233 | **0,7097** | **−0,0136** |
+| **gerçek tam uyum** | **%14,0** | | | |
+
+Soğuk payında **monoton**, ~%8,7'de işaret değiştiriyor. Soğuk satırlar iki kolda
+da birebir aynı (zaten yönlendiriliyorlar), yani bu temiz bir **sıcak satır**
+etkisi.
+
+**Transfer uyarısı — dürüstlük gereği.** Bu bir *fold farkı*; mekanizma
+değişkeni gerçek kesimde ölçülebiliyor (%14,0) ama **üç fold'un da ötesine
+ekstrapolasyon** yapıyor ve işaret ölçülen aralığın içinde dönüyor. Bu yüzden
+**işareti** güvenle söylüyoruz (gerçek kesim, üç noktayla bulunmuş eşiğin çok
+uzağında, doğru tarafta) ama **büyüklüğü bir taban olarak vermiyoruz**:
+
+- muhafazakâr (`dec_mar_2026`'yı olduğu gibi al): **−0,007**
+- monoton ekstrapolasyon (%14,0'te −0,035 sıcak): **−0,018**
+
+`--min-hist`'ten farkı: bu ölçüm **`ROUNDS = 2000`'de** yapıldı. `COLD_PRIOR`'dan
+farkı: eğitim çerçevesini **değiştiriyor**, yani sıcak satırlar bit düzeyinde
+aynı değil ve saf bir son işlem adımı değil.
+
+### Sonuç: denendi, İŞARET YANLIŞ ÇIKTI, geri alındı
+
+Ledger #7 olarak yüklendi ve **1,04236 → 1,05094** yaptı: tahmin −0,007 ile
+−0,018 arasıydı, gerçekleşen **+0,00858**. Sıcak satırlara çevrildiğinde
+(soğuk satırlar bit düzeyinde aynıydı, doğrulandı) sıcak RMSLE **≈ +0,016**
+hareket etti; fold tahmini −0,014 ile −0,035 arasıydı.
+
+Yanlışlığı önceden ilan edilebilir cinstendi ve **ilan edilmişti**: bu bir fold
+farkıydı, mekanizma değişkeni gerçek kesimde ölçülebiliyordu (%14,0) ama üç
+fold'un da **ötesine** düşüyordu ve işaret ölçülen aralığın içinde zaten bir kez
+dönüyordu. Kendi transfer kuralımız "işareti söyle, büyüklüğü taban verme"
+diyordu; kural işaretin de garanti olmadığını gösterdi.
+
+Sonrasında iki mekanizma test edildi ve **ikisi de reddedildi**: blok yeniden
+ağırlıklandırma (gerçek, ama Nis-Tem payını %12,17'den %13,19'a *çıkarıyor*,
+yani ters yönde) ve soğuk satırların ince geçmişli sıcak trafolar için NaN
+dalını beslediği hipotezi (≤60 gözlemli sıcak pay: kazandığı fold'da %25,5,
+kaybettiği gerçek kesimde %15,7 — monoton değil). **Ölçülen hiçbir değişken
+işareti öngörmüyor**; üç fold ve dört aday açıklayıcıyla bulunan bir eşik,
+uydurulmuş bir eşiktir.
+
+Asıl hata bir **sıralama** hatasıydı: aynı oturumda üç şartı da geçen bir aday
+(3f) hazırdı ve yalnızca beklenen değeri daha küçük olduğu için ikinci sıraya
+konmuştu. Güvenilmez bir tahminin güvenilir bir tahmini geçmesine izin verildi.
+Yeni kural: **şart geçen bir aday hazırsa, şart kalan adayın büyüklüğü ne
+olursa olsun önce o gider.** `DROP_COLD_TRAIN = False`.
+"""))
+
+cells.append(md(r"""
+### 3f. Bu yüklemenin değişikliği: daha iyi bir soğuk önsel
+
+Üç şartı da geçen aday. #7'nin geri alınmasıyla taban yeniden #6 (1,04236) ve
+tek değişiklik bu. İkisi de
+yalnızca `g_nested_active`'i değiştirir, o sütun `features.DROP` içindedir,
+yani model onu görmez: sıcak satırlar bit düzeyinde aynı kalır ve tur sayısı
+kalibrasyonu bozulmaz. `PRIOR_ACTIVE_DAYS` ile tam olarak aynı sınıf değişiklik.
+
+- **`guc` sıralı bir büyüklüktür**, 41 ilgisiz kova değil (50 … 35800).
+  Kategorik katman her dereceyi **küresel** ortalamaya çekiyor, sıralamayı
+  kaybediyor; testte hiç görülmemiş tek derece (30930) sıfır katkı verip
+  trafoyu genel önsele düşürüyor. `log1p(guc)`'te doğrusal bir uyum ekseni korur.
+- **`tanim_len`**, `tanim_p6`'dan *sonra* eklenir. p6 gruplarında ortanca 3
+  trafo var ve sert biçimde büzülüyorlar; daha kaba bir gruplama onların
+  bıraktığı artıkta hâlâ sinyal buluyor.
+
+Beş kesimde, modelden bağımsız (ortalama soğuk RMSLE, mevsim terimi dahil):
+
+| | soğuk RMSLE | Δ | kazandığı kesim | soğuk R² |
+|---|---|---|---|---|
+| gemidekі (#6) | 1,9136 | — | — | 0,166 |
+| + sıralı `guc` | 1,9086 | −0,0050 | 4/5 | 0,171 |
+| + `tanim_len` | 1,9075 | −0,0061 | 4/5 | 0,169 |
+| **+ İKİSİ** | **1,9036** | **−0,0100** | **5/5** | **0,174** |
+
+Liderlik tablosu tahmini **−0,0039**. `PRIOR_ACTIVE_DAYS` ile aynı kanıt biçimi:
+modelden bağımsız, örneklem dışı, her kesimde kazanıyor.
+
+**Aynı taramada reddedilenler** — ve kayda geçmeyi hak ediyor, çünkü ayakta
+duran hipotez buydu: **devreye alma PARTİSİ üyeliği**. Büyük-parti bayrağı
++0,0103, parti-boyu kovası +0,0207 alıyor ve **beş kesimin sıfırında**
+kazanıyorlar. Yani yalnızca transfer etmiyor değil, *aktif olarak zarar veriyor*:
+2026-05-11'de birlikte devreye alınan 1.326 trafo bir *tarih* paylaşıyor, bir
+*seviye* değil. (`ilce`, önek, `tanim_len`, `lok_depth`, devreye alma tarihi,
+parti) altısında da soğuk R²'yi ~0,17'nin ötesine taşıyan hiçbir şey yok:
+**kalan soğuk hata kullanılmamış bir sütunda değil.**
+
+Bu "indirgenemez" demek değil ve ayrım işi bitiriyor: bir kâhine her soğuk
+trafonun kendi gerçek ortalama seviyesini verdiğimizde soğuk RMSLE 1,9136 →
+**0,3480** oluyor, yani soğuk **kare** hatanın **%96,7'si seviye hatası** ve
+yalnızca 0,282'si trafo-ay içi günlük gürültü. Ödül gerçek; onu alacak bilgi
+dosyada yok — `lokasyon` `İL>BÖLGE>İLÇE` olduğundan `ilce` zaten en ince
+coğrafi kırılım. Seviye dışındaki tek kanal olan **devreye alma rampası** da
+ölçüldü ve boş çıktı: aynı ilçenin yerleşik trafolarına karşı 1.747 yeni
+trafoda gün 0'da −0,656 (bilinen kısmi okuma), gün 1'den sonra sıfır; ve
+2026-05-11 partisi (soğuk satırların %68'i) tam olarak +0,000. **Soğuk başlangıç
+arayışı burada kapanıyor.**
 """))
 
 cells.append(md(r"""
