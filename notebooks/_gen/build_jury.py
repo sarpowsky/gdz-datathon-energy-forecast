@@ -1079,7 +1079,7 @@ Elimizdeki tek fold→test kalibrasyonu bu. Her satır bir Kaggle koşumu ve
 | 6 | #5 + önseli **hâlâ ölçüm gönderen** filoya kur | **1,04236** |
 | 7 | #6 + soğuk satırları eğitimden çıkar | 1,05094 |
 | 8 | #6 + önselde sıralı `guc` + `tanim_len` | **1,04212** |
-| 9 | #8 + `--boundary` (kısmi okuma düzeltmesi) | *beklemede, −0,0017 bekliyoruz* |
+| 9 | #8 + `--boundary` (kısmi okuma düzeltmesi) | 1,04214 |
 
 **Yaprak sayısı ile tur sayısı tek bir düğme** (#1→#2→#3). Etkin kapasite ≈
 `num_leaves × tur`: #1 = 75.600, #2 = 24.800 (0,33 katı), #3 = 62.000. #2'de
@@ -1251,17 +1251,39 @@ aynı yapılandırması.** Değişiklik kuyruktan düşürüldü, λ 1,0'da kald
 
 Gönderilen tek değişiklik `--boundary`: birinci kapıyı geçiyor (kaydırma
 sabitleri *tam geçmiş* üzerinde kestirildiği için (c) tanım gereği sağlanıyor),
-ikinci kapıda kalıyor (0,7σ). Yani **bedava olduğu için gönderiliyor, sınama
-olduğu için değil** — ve skorun değişmemesini bekliyoruz.
+ikinci kapıda kalıyor (0,7σ). Yani **bedava olduğu için gönderildi, sınama
+olduğu için değil** — ve skorun değişmemesini bekledik.
+
+**Değişmedi. −0,0017 bekledik, +0,00002 aldık: 0,008σ.** Bu bölümü buraya kadar
+yazdıktan *sonra* gelen sonuç, iki kapının da amacına uygun çalıştığını
+gösteriyor:
+
+- Bir *sınama* olsaydı, işaretin ters çıkması `--boundary`'yi çürütürdü. Değil:
+  tahminle sonuç en fazla **0,69σ** uzaklıkta, yani +0,00002 −0,0017'yi
+  çürütmüyor. Tıpkı #8'in −0,00024'ünün −0,0039'u çürütmemesi gibi.
+- Ve tam olarak bu yüzden **çerçeveyi bu sonuca göre güncellemiyoruz.** Bunu
+  yüklemeden önce yazdık; sonucu gördükten sonra fikir değiştirmek, bu
+  bölümdeki bütün disiplini geçersiz kılardı.
+
+Okunamaz bir yükleme okunamaz bir cevap verdi. **Kural bunu önceden söylemişti**
+— ve asıl kazanç, dönen sayıya bakıp yanlış bir ders çıkarmamış olmak.
 """))
 
 cells.append(md(r"""
 Aşağıdaki grafik bütün tezi tek karede topluyor. Her satır bir çağrı: çubuk,
 **yüklemeden önce yazdığımız** beklenti aralığı; nokta, liderlik tablosunun
 verdiği cevap. Şartı düşen iki çağrıda nokta ya **20 kat** dar çıkıyor ya da
-**ters işaretli**. Ama en öğretici satır #8: şartların üçünü de geçiyor,
-işareti tutuyor, **ve büyüklüğü yine 16 kat küçük geliyor** (−0,0039 bekledik,
-−0,00024 aldık). Yani üç şart bize **işareti** veriyor; **büyüklüğü değil.**
+**ters işaretli**. Ama asıl ders **son iki satırda**: #8 ve #9 şartların
+üçünü de geçiyor ve **ikisinin de büyüklüğü sıfıra çakılıyor** — #8'de −0,0039
+bekleyip −0,00024, #9'da −0,0017 bekleyip +0,00002 aldık.
+
+Bu iki satırı doğru okumak önemli. **Hiçbiri bir çürütme değil:** her ikisinde
+de tahminle sonuç, eşleştirilmiş gürültünün 1,6σ ve 0,69σ kadar yakınında, yani
+bu yüklemeler kendi hipotezlerini sınayacak **çözünürlükte değildi.**
+Söyledikleri şey daha dar ve daha sağlam: üç şart bize **işareti** veriyor,
+**büyüklüğü değil** — ve bir büyüklük ancak gürültü tabanının 2σ üstündeyse
+ölçülebilir. Kırmızı satırlarda kaybettiğimiz şey işaretti; mavi satırlarda
+kaybettiğimiz şey yalnızca çözünürlük.
 """))
 
 cells.append(code(r"""
@@ -1270,6 +1292,7 @@ CALLS = [   # (ad, tahmin aralığı, gerçekleşen, üç şart da geçiyor mu)
     ("#7  soğuk satırları eğitimden çıkar", (-0.018, -0.007), +0.00858, False),
     ("#6  önseli aktif filoya kur",   (-0.012, -0.005), -0.01080, True),
     ("#8  önselde sıralı guc + tanim_len", (-0.0039, -0.0039), -0.00024, True),
+    ("#9  kısmi okuma düzeltmesi",     (-0.0020, -0.0010), +0.00002, True),
 ]
 f, ax = viz.fig(7.8, 3.6)
 ax.axvline(0, color=viz.INK_2, lw=1.2, zorder=2)

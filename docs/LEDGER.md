@@ -24,7 +24,7 @@ One row per Kaggle notebook run. Record it at upload time, not later.
 | 6 | 2026-08-28 | #5 + `PRIOR_ACTIVE_DAYS = 91` (prior fitted on the active fleet) | 152 | **1.04236** |
 | 7 | 2026-08-29 | #6 + `DROP_COLD_TRAIN` (cold rows out of the training frame) | 152 | 1.05094 |
 | 8 | 2026-08-30 | #6 + ordinal `guc` + `tanim_len` in `g_nested_active` | 152 | **1.04212** |
-| 9 | 2026-08-30 | #8 + `BOUNDARY = True` (partial-read shift on 4,764 rows) | 152 | *pending* |
+| 9 | 2026-08-31 | #8 + `BOUNDARY = True` (partial-read shift on 4,764 rows) | 152 | 1.04214 |
 
 ## #6: the first transfer estimate that landed
 
@@ -541,3 +541,129 @@ this repo.* `docs/evaluation.md` covers the metric and the top-20 jury process
 and is silent on it. It is on the Kaggle leaderboard page ("You may select up to
 N submissions"); Kaggle's usual default is 2. **Check it before the deadline** —
 the recommendation above is written to cover both 1 and 2.
+
+
+## #9 post-mortem: it did the one thing that was pre-registered — nothing
+
+**Predicted −0.0017. Realised +0.00002.** Not a new best; #8 = 1.04212 stands.
+
+| | vs 100% public | vs 30% | vs 20% |
+|---|---|---|---|
+| realised +0.00002 | **0.008σ** | 0.005σ | 0.004σ |
+| the prediction −0.0017 | 0.68σ | 0.39σ | 0.31σ |
+| prediction *error* | **0.69σ** | 0.39σ | 0.31σ |
+
+**This post-mortem is short on purpose, and that is the result.** Gate 2 said
+before the upload that −0.0017 could not be read against a paired noise floor of
+0.0025–0.0055. It could not. The realised move is indistinguishable from zero,
+and the prediction and the observation are **0.69σ apart at worst** — so
++0.00002 does *not* refute −0.0017 any more than #8's −0.00024 refuted −0.0039.
+
+**Nothing here updates the framework, and that was fixed in advance.** §9a:
+*gate 1 pass + gate 2 fail = ship it if it is free, but do not call it a test and
+do not update the framework on its result.* The upload was correctly classified,
+correctly priced as unreadable, correctly shipped anyway because it was free, and
+correctly returned nothing. The one thing that would have been an error is
+reading the sign flip as evidence against `--boundary`. It is 0.008σ.
+
+### What it does settle: the §9b hypothesis was never testable
+
+§9b proposed — explicitly labelled a hypothesis fitted to n=2, explicitly not
+ranked on — that **bias corrections transfer their magnitude while resolution
+improvements at low R² may not.** It named its own test: *"`--boundary` and
+`--cold-seas 1.35` are both bias corrections, so if the hypothesis is right they
+should transfer at ratio ≈1."*
+
+Both halves of that test are now gone. `--cold-seas 1.35` was withdrawn for
+failing clause (c) (§10), and `--boundary` returned a result 0.008σ from zero,
+which cannot distinguish ratio 1 from ratio 0.
+
+> **The hypothesis is not refuted. It is untestable with the uploads available**,
+> and it was untestable *at the moment it was written*, because the only two
+> candidates it nominated were a 0.7σ move and a 0.35σ move. A falsifiable claim
+> whose only proposed tests both fail gate 2 is not doing any work.
+
+Record it as retired rather than as rejected. Reviving it needs a bias
+correction worth ≥2σ, and §9d prices the only channel that large — cold level,
+1.042 → 0.602 — as unreachable with the columns in this file.
+
+### The result is weak evidence, but it is not *noise* — a correction
+
+The table above prices +0.00002 in σ of *paired sampling* noise, which answers
+"what does this say about the private rows." It is the right instrument for
+that. But it understates what was measured **on the public rows themselves**,
+and the distinction matters for the nomination.
+
+Both submissions were scored on the same public rows, so the only thing
+separating a genuine effect from an artefact there is LightGBM run-to-run float
+variation between two full retrains. Using this ledger's own per-row figure
+(warm log-prediction sd 0.0011; cold rows are routed deterministically and carry
+none), the run-to-run sd of the *RMSLE difference* is ~1.3e-6 at a 100% board
+and ~2.9e-6 at 20% — so **+0.00002 is 7–15× the float floor. It is a real
+measurement, not a rounding artefact.**
+
+What it is a real measurement *of* is narrower: the effect on the boundary rows
+**inside the public board**, which is all 4,764 of them at a 100% board but only
+~953 at 20%. So:
+
+> On the rows the public board can see, `--boundary` did **not** produce
+> −0.0017. It produced ≈0, marginally the wrong way. That is measured. What it
+> implies for the private rows is what the σ column says: not much.
+
+This does not refute the near-arithmetic derivation — a 20% board sees a fifth
+of the affected rows, and the shift's benefit is lumpy across them. It does mean
+the −0.0017 has now been looked for once and not found.
+
+### The nomination: revising the pre-registration, and saying so
+
+**Revised: nominate #8. With two slots, #8 and #9.** The pre-registered pick was
+#9 (and #6). Changing a pre-registration after seeing the result is exactly the
+move this ledger distrusts, so the reason has to be stated plainly and be about
+a *premise*, not about the number:
+
+- The pre-registered pick rested on one premise: *"the tie breaks on expected
+  value, which orders them #9 < #8 < #6."* That ordering came entirely from the
+  predicted −0.0017.
+- That premise has lost its only support. Not refuted — but the one measurement
+  that exists looked for −0.0017 on up to 100% of the affected rows and saw ≈0.
+- With the premise gone, #8 and #9 are tied on evidence shape (both fully
+  clause-passing) and there is nothing left to order them by.
+
+The tiebreak, stated so it is checkable rather than a dressed-up public number:
+
+> **#8 is the only recipe every one of whose increments was observed
+> non-positive on the board.** #6 → #8 was −0.00024, observed favourable.
+> #8 → #9 was +0.00002, observed unfavourable. #8 asks you to believe nothing
+> the board has not at least seen the right side of.
+
+Both moves are far too small to *mean* anything on their own — that is the whole
+point of gate 2 and it has not changed. But when two candidates are genuinely
+tied on the criterion that does the work, the residual tiebreak is the only
+observation available, and it points at #8.
+
+The pre-registered override (*don't nominate #9 if it returns worse than
+1.0450*) **did not fire**: 1.04214 is 0.008σ from #8, not the >2σ surprise that
+would have meant `--boundary` is wrong rather than merely small. So #9 stays
+eligible and takes the second slot.
+
+**Second slot: #9 over #6.** The increment separating #8 from #9 is
+deterministic, understood, confined to 0.667% of rows and revertible in
+analysis; the one separating #8 from #6 touches the prior on 22% of them. If
+exactly one of the two tiny observed moves is backwards on the private rows,
+#9 is the cheaper thing to be wrong about.
+
+### And the spread the whole decision was supposed to be about has collapsed
+
+§8e worried the #6 → #8 → stack spread was 0.0065, *"2.6σ at a 100% public
+board."* Measured, the two increments together moved the board by **−0.00022 =
+0.09σ.** #6, #8 and #9 are the same score.
+
+The pre-registered override (*don't nominate #9 if it returns worse than
+1.0450*) **did not fire** — 1.04214 is 0.008σ from #8, not the >2σ surprise that
+would have meant `--boundary` is wrong rather than merely small.
+
+All three recipes are the same score. Whatever is nominated, the private board
+decides this on its own sampling, not on anything left in the queue: a 20–30%
+private split has a *single-score* sd of 0.05–0.06, **200× the 0.00024 that
+separates #6 from #8.** The nomination is close to free, which is the honest
+frame for it — pick on principle, then stop.

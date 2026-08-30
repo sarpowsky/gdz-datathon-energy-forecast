@@ -193,7 +193,9 @@ FEATURES = "agrilite"   # tam tarımsal blok yerine dar hali; ölçüm jüri def
 COLD_PRIOR = 0.0    # geçmişi olmayan trafolarda modele verilen ağırlık (0 = tamamen önsel)
 COLD_SEAS = 1.0     # o önselde mevsim şeklinin ağırlığı -- 0 YAPMAYIN, aşağıya bakın
                     # 1,35'e çıkarmak denendi ve ELENDİ: (c) şartı düşüyor, 3d'ye bak
-BOUNDARY = True     # BU YÜKLEMENİN TEK DEĞİŞİKLİĞİ -- kısmi okuma düzeltmesi (3d)
+BOUNDARY = False    # kısmi okuma düzeltmesi. ÖLÇÜLDÜ (ledger #9): -0,0017 bekledik,
+                    # +0,00002 aldık. Bu hücre birincil adaylığı (#8 = 1,04212)
+                    # tutuyor; True yapmak #9'u (1,04214) birebir üretir. Gerekçe 3d.
 
 # GERİ ALINDI (ledger #7): soğuk satırları eğitimden çıkarmak liderlik
 # tablosunda 1,04236 -> 1,05094 yaptı, yani İŞARET YANLIŞTI. Fold'lar soğuk
@@ -393,7 +395,24 @@ Bu ikisi çelişmiyor ve ayrımı açıkça yazmakta fayda var, çünkü bu proj
 
 Kural: birinci kapıyı geçip ikincisinde kalan bir aday, **bedavaysa gönderilir**
 — beklenen işaret güvenilir ve negatiftir — ama **sınama diye anlatılmaz** ve
-dönen sayıya bakıp çerçeve güncellenmez. Skorun değişmemesini bekliyoruz.
+dönen sayıya bakıp çerçeve güncellenmez.
+
+**Sonuç (ledger #9): −0,0017 bekledik, +0,00002 aldık — 0,008σ, yani skor
+değişmedi.** Tam olarak öngörülen şey. Tahminle sonuç en fazla 0,69σ uzaklıkta
+olduğu için bu bir çürütme **değil**, ve bu yüzden çerçeve güncellenmiyor.
+
+Yine de bir ayrımı doğru koymak gerekiyor. Yukarıdaki σ sütunu "bu sonuç *özel*
+satırlar hakkında ne söylüyor" sorusunu yanıtlıyor. **Genel tablonun kendi
+satırlarında** ölçüm bundan daha keskin: iki gönderim aynı satırlarda
+puanlandığı için aradaki tek gürültü kaynağı LightGBM'in koşumdan koşuma float
+değişkenliği, o da RMSLE farkında ~1,3e-6 (satır başına 0,0011 log birim; soğuk
+satırlar zaten deterministik yönlendiriliyor). Yani **+0,00002, float tabanının
+7–15 katı: gerçek bir ölçüm.** `--boundary` gördüğümüz satırlarda ≈0 üretti.
+
+Bu yüzden **bu hücre `BOUNDARY = False` ile, yani #8 yapılandırmasıyla duruyor**:
+birincil aday, her adımı tabloda ters işaret göstermemiş tek tarif. `True`
+yapmak #9'u birebir üretir ve o da ikinci aday. İkisi arasındaki fark 0,00002,
+yani pratikte yok — seçimi *ilkeye* göre yapıp orada bırakıyoruz.
 
 **Sızıntı açısından:** hangi `(tanim, tarih)` çiftlerinin *var olduğu* bir
 girdidir, etiket değil -- `test.csv` satır kümesini bize veriyor. Bu yüzden
