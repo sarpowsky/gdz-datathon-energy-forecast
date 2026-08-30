@@ -50,9 +50,17 @@ def check(name, cond, detail=""):
     return cond
 
 
+# Columns that never enter the model but DO enter a prediction, via the
+# post-processing in train.py. They are target-derived, so they are subject to
+# the same cutoff rule as any feature and must be tested here -- being in
+# features.DROP keeps them out of the matrix, not out of the submission.
+POSTPROC_COLS = ["g_nested_active"]
+
+
 def _matrix(hist, frame, cutoff):
     X = F.build(hist, frame, cutoff)
     cols = [c for c in F.feature_columns(X) if c not in F.CAT_COLS]
+    cols += [c for c in POSTPROC_COLS if c in X.columns and c not in cols]
     return X.sort_values([F.ID, DATE]).reset_index(drop=True)[cols]
 
 
@@ -141,6 +149,33 @@ def test_rolling_origins(tr):
           f"days-ahead range {span.min()}..{span.max()}")
 
 
+def test_row_existence_is_not_a_target(tr, cutoff):
+    """The boundary correction reads WHICH (tanim, tarih) rows exist, not what
+    they contain. That is an input -- test.csv hands us the row set -- so it is
+    outside the cutoff rule, which governs target-derived features. Assert the
+    distinction mechanically rather than arguing it: corrupt every post-cutoff
+    target and require the shift vector to come out identical.
+    """
+    import train as T
+    hist = tr[tr[DATE] <= cutoff]
+    frame = tr[(tr[DATE] > cutoff) & (tr[DATE] <= cutoff + pd.Timedelta(days=HORIZON_DAYS))]
+    a = T.boundary_shift(frame, hist)
+
+    poisoned = frame.copy()
+    rng = np.random.default_rng(0)
+    poisoned[TARGET] = rng.uniform(0, 1e7, size=len(poisoned))
+    b = T.boundary_shift(poisoned, hist)
+    check("boundary shift ignores target values", np.array_equal(a, b),
+          f"{int((a != 0).sum()):,} of {len(a):,} rows shifted")
+    # ...and it must never fire on a row whose meter is merely censored by the
+    # frame edge, which is what separates a real partial read from an artefact.
+    last = frame[DATE].max()
+    on_edge = (frame[DATE] == last).to_numpy()
+    interior_end = a[on_edge] == T.BOUNDARY_SHIFT["end"]
+    check("no shift on frame-edge (censored) rows", not interior_end.any(),
+          f"{int(on_edge.sum()):,} rows on {last.date()}")
+
+
 def test_weather_coverage(tr):
     """A silent NaN join would quietly disable every weather feature."""
     wx = W.load()
@@ -201,6 +236,8 @@ if __name__ == "__main__":
         test_rolling_origins(tr)
     print("\n5. external-data coverage")
     test_weather_coverage(full)
+    print("\n6. row existence is an input, not a label")
+    test_row_existence_is_not_a_target(tr, cutoff)
 
     print()
     if _failures:

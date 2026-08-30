@@ -22,16 +22,26 @@ def make_folds(train, folds=None):
         yield name, cut, hist, valid
 
 
-def holdout_cold_meters(hist, valid, frac=0.25, seed=42):
-    """Test is ~29% cold meters (2024/7036 unseen), but a date-based fold only
-    reaches ~14% of validation rows. Hiding a random meter slice from history
-    restores a test-like cold share.
-
-    Caveat: this only makes the meters cold in the VALIDATION features -- they
-    still appear in the rolling training blocks, which are built from the full
-    train frame. So it is a diagnostic for cold-row error, not a fully faithful
-    simulation. Read the `cold` line of the fold report, not the headline.
-    """
-    rng = pd.Series(sorted(valid["tanim"].unique())).sample(frac=frac, random_state=seed)
-    hidden = set(rng)
-    return hist[~hist["tanim"].isin(hidden)], hidden
+# RETIRED 2026-08-28: holdout_cold_meters / train.py --simulate-cold.
+#
+# It hid a random 25% of validation meters from `hist` to push the fold's
+# cold-row share up towards the test's 22%. Three things were wrong with it:
+#
+#   1. It never made those meters cold for the MODEL. The rolling training
+#      blocks are built from the full train frame, so the model had already
+#      fitted their rows with every `m_*` feature present.
+#   2. Removing a quarter of the fleet from `hist` moves every `g_*` table and
+#      the nested prior for ALL rows, warm ones included. The headline score it
+#      produced was therefore not comparable to the same fold without it -- it
+#      was a different fold, not an instrumented one.
+#   3. Cold-row SHARE turned out to be the wrong thing to match on. The fold
+#      whose share was closest to the test's (`sep_dec_2025`, 21.2% vs 22.2%)
+#      predicted a -0.09 leaderboard gain from cold routing; the realised gain
+#      was -0.0147. What governs that gain is how mature the model is and what
+#      season the cold rows sit in, not how many of them there are.
+#
+# What replaced it is model-free and therefore readable well below the ~0.005
+# fold noise floor: fit the prior on history only, score it on the meters that
+# genuinely first appear in the next 122 days, at five cutoffs
+# (2025-08-31 .. 2025-12-31). That is how NEST_LAYERS and
+# features.PRIOR_ACTIVE_DAYS were both measured.
