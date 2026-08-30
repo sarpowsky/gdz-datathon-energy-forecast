@@ -29,17 +29,26 @@ KAGGLE_ROOT = Path(os.environ.get("GDZ_KAGGLE_ROOT", "/kaggle"))
 ON_KAGGLE = (KAGGLE_ROOT / "input").is_dir()
 
 
+# How deep under /kaggle/input to look. Kaggle nests by owner, so a Dataset can
+# land at input/datasets/<owner>/<slug>/<file> -- four levels, not the two the
+# flat input/<slug>/<file> layout suggests. Searching only two silently misses a
+# correctly attached Dataset, which reads exactly like "you forgot to attach it".
+# 5 leaves room for a Dataset that keeps its files in a subdirectory.
+INPUT_SEARCH_DEPTH = 5
+
+
 def find_input(name, root=None):
     """First existing copy of `name` under /kaggle/input, or None.
 
-    Kaggle derives a Dataset's mount path from its title, so the path cannot be
-    hardcoded and still survive someone renaming the upload. Search instead.
+    Kaggle derives a Dataset's mount path from its title and owner, so the path
+    cannot be hardcoded and still survive a rename. Search instead, shallowest
+    match first, so a top-level copy beats one buried in some other input.
     """
     base = Path(root) if root is not None else KAGGLE_ROOT / "input"
     if not base.is_dir():
         return None
-    for pattern in (name, f"*/{name}", f"*/*/{name}"):
-        for hit in sorted(base.glob(pattern)):
+    for depth in range(INPUT_SEARCH_DEPTH + 1):
+        for hit in sorted(base.glob("/".join(["*"] * depth + [name]))):
             if hit.is_file():
                 return hit
     return None

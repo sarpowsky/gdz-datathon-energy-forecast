@@ -417,15 +417,18 @@ def load(rebuild=False):
         raise FileNotFoundError(
             f"{DAILY_CACHE.name} / {CLIM_CACHE.name} missing.\n"
             "  local : run `.venv/bin/python src/weather.py` once to download them.\n"
-            "  Kaggle: turn Internet ON in the notebook settings sidebar and call\n"
-            "          weather.build() -- it downloads in ~7 min. Or attach the two\n"
-            "          parquet files as a Dataset; they are found automatically."
+            "  Kaggle: attach all four weather_*.parquet as a Dataset; find_input()\n"
+            "          locates them by name, so the Dataset slug does not matter.\n"
+            "          Do NOT build() on Kaggle -- 47 districts x 10y of climatology\n"
+            "          exceeds Open-Meteo's free quota (429), and every Save & Run\n"
+            "          All starts with an empty /kaggle/working, so it never sticks."
         )
     if not AGRI_CACHE.exists() or not AGRI_CLIM_CACHE.exists():
         raise FileNotFoundError(
             f"{AGRI_CACHE.name} / {AGRI_CLIM_CACHE.name} missing.\n"
             "  local : run `.venv/bin/python src/weather.py` to download them.\n"
-            "  Kaggle: attach them alongside the thermal panels."
+            "  Kaggle: attach them in the same Dataset as the thermal panels --\n"
+            "          all four are required, see the note above."
         )
     daily = pd.read_parquet(DAILY_CACHE)
     clim = pd.read_parquet(CLIM_CACHE)

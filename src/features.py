@@ -249,8 +249,89 @@ def weather_betas(hist, wx, prefix, keys=(ID,), min_n=45, components=False):
 # finely tuned.
 NEST_LAYERS = [(("guc",), 10.0), (("ilce", "guc"), 40.0), (("tanim_p6",), 40.0)]
 
+# Fit that prior on the meters that were still REPORTING at the cutoff.
+#
+# The prior's job is to guess the level of a meter that is about to be
+# commissioned. It was being fitted over every meter that ever appears in
+# history -- including the ones that went dark months ago. At the real cutoff
+# 740 of 5,344 history meters (13.8%) have not reported for over 91 days, and
+# their mean log level is 5.641 against 6.406 for the active fleet. They drag
+# every group mean down, and a brand-new meter is by construction active.
+#
+# Measured out-of-sample on genuinely-cold meters at five cutoffs
+# (2025-08-31 .. 2025-12-31), fitting the prior on active meters only:
+#   cold-row RMSLE  1.9334 -> 1.9127   (wins at all five)
+#   prior bias      +0.319 -> +0.092   (truth minus prior, log units)
+# The threshold is a step, not a tuned knob: every cut from 3 to 91 days scores
+# 1.913-1.914 and only "no filter at all" scores 1.933. 91 is chosen as the
+# loosest cut that gets the whole gain, so it drops the least fleet possible.
+#
+# Set to None to disable -- `g_nested_active` then equals `g_nested` and the
+# pre-2026-08-28 cold prior is reproduced exactly.
+PRIOR_ACTIVE_DAYS = 91
 
-def nested_prior(per_meter, prior, layers=None):
+# --- refinements that apply to the ACTIVE-FLEET prior only -----------------
+#
+# Both of these change `g_nested_active` and nothing else. That column is in
+# DROP, so the model never sees it: training, the feature set and the
+# leaderboard-calibrated round count are untouched and warm-row predictions
+# stay bit-identical. Same class of change as PRIOR_ACTIVE_DAYS itself.
+#
+# 1. PRIOR_ACTIVE_ORDINAL_GUC -- `guc` is an ordered transformer rating
+#    (50 .. 35800), not 41 unrelated buckets. The categorical layer shrinks each
+#    rating toward the GLOBAL mean, so a sparse rating loses the ordering
+#    entirely and an unseen one (test has exactly one, 30930) contributes 0.
+#    Replacing that layer with a fit linear in log1p(guc) keeps the axis.
+#
+# 2. PRIOR_ACTIVE_EXTRA_LAYERS -- `tanim_len` appended AFTER `tanim_p6`. The p6
+#    groups hold a median of 3 meters and are shrunk hard, so a coarser
+#    grouping still finds signal in the residual they leave.
+#
+# Measured model-free on genuinely-cold meters at the same five cutoffs
+# (mean cold-row RMSLE, seasonal term included):
+#   shipped                              1.9136   cold R^2 0.166
+#   + ordinal guc                        1.9086   (-0.0050, wins 4/5)
+#   + tanim_len                          1.9075   (-0.0061, wins 4/5)
+#   + BOTH                               1.9036   (-0.0100, wins 5/5, R^2 0.174)
+# Board estimate -0.0039 on the 22.2% cold-row share.
+#
+# Rejected in the same sweep, and worth recording because it was the standing
+# hypothesis: commissioning-BATCH membership. A big-batch flag scores +0.0103
+# and a batch-size bin +0.0207, each winning 0 of 5 cutoffs -- it does not
+# merely fail to transfer, it actively hurts. Nothing else in (ilce, prefix,
+# tanim_len, lok_depth, commissioning date, batch) moves cold R^2 past ~0.17.
+# That is a statement about the columns, NOT about irreducibility: an oracle
+# given each cold meter's own true mean level scores 0.348 against this
+# prior's 1.914, i.e. 96.7% of cold SQUARED error is level error that no
+# column we hold reaches. See NEXT-STEPS §8c.
+#
+# Set both back to False / [] to reproduce the ledger #6 prior exactly.
+PRIOR_ACTIVE_ORDINAL_GUC = False
+PRIOR_ACTIVE_EXTRA_LAYERS = []          # measured: [(("tanim_len",), 40.0)]
+
+
+def _ordinal_guc_layer(per_meter, prior, all_guc=None):
+    """First nested layer from a fit linear in log1p(guc), as a lookup table.
+
+    Returned in the same (keys, adj) shape the shrunk layers use, so
+    `apply_nested` consumes it unchanged. Valid only as the FIRST layer, where
+    the parent estimate is the constant `prior` -- fitting `lvl` directly and
+    subtracting `prior` is then exactly fitting the residual.
+
+    `all_guc` should be every rating in train u test, so a rating unseen in
+    history still lands on the ordered axis instead of contributing 0 and
+    dropping the meter to the global prior.
+    """
+    x = np.log1p(per_meter["guc"].to_numpy(dtype=float))
+    b = np.polyfit(x, per_meter["lvl"].to_numpy(dtype=float), 1)
+    gucs = np.unique(per_meter["guc"].to_numpy() if all_guc is None
+                     else np.asarray(all_guc))
+    adj = pd.DataFrame({"guc": gucs,
+                        "_adj": np.polyval(b, np.log1p(gucs.astype(float))) - float(prior)})
+    return ["guc"], adj
+
+
+def nested_prior(per_meter, prior, layers=None, ordinal_guc=False, all_guc=None):
     """Fit the nested hierarchy; return [(keys, adjustment_table), ...].
 
     Each layer regresses the residual left by its parent onto its own grouping
@@ -266,9 +347,13 @@ def nested_prior(per_meter, prior, layers=None):
     tables = []
     for keys, k in layers:
         keys = list(keys)
-        g = (per_meter.assign(_r=per_meter["lvl"].to_numpy() - fitted)
-             .groupby(keys, observed=True)["_r"].agg(["mean", "size"]))
-        adj = (g["mean"] * g["size"] / (g["size"] + k)).rename("_adj").reset_index()
+        if ordinal_guc and not tables and keys == ["guc"]:
+            # only ever as the first layer -- see _ordinal_guc_layer
+            keys, adj = _ordinal_guc_layer(per_meter, prior, all_guc)
+        else:
+            g = (per_meter.assign(_r=per_meter["lvl"].to_numpy() - fitted)
+                 .groupby(keys, observed=True)["_r"].agg(["mean", "size"]))
+            adj = (g["mean"] * g["size"] / (g["size"] + k)).rename("_adj").reset_index()
         fitted = fitted + (per_meter[keys].merge(adj, on=keys, how="left")["_adj"]
                            .fillna(0.0).to_numpy())
         tables.append((keys, adj))
@@ -341,7 +426,27 @@ def group_features(hist, meta, cutoff):
         seas[keys] = t.reset_index()
     glob = hm.groupby("month")["dev"].mean().rename("s_global").reset_index()
     nest = nested_prior(per_meter, prior)
-    return tables, seas, glob, prior, nest
+
+    # Second copy of the same prior, fitted only on meters still reporting at
+    # the cutoff. Used by the cold-row prior in train.py; deliberately NOT a
+    # model feature (see DROP), so training is untouched and this stacks on the
+    # leaderboard-calibrated recipe as pure post-processing.
+    if PRIOR_ACTIVE_DAYS is None:
+        return tables, seas, glob, prior, nest, (nest, prior)
+    last = h.groupby(ID, observed=True)[DATE].max()
+    stale = (cutoff - per_meter[ID].map(last)).dt.days
+    act = per_meter[stale <= PRIOR_ACTIVE_DAYS].reset_index(drop=True)
+    if act.empty:
+        return tables, seas, glob, prior, nest, (nest, prior)
+    prior_a = act["lvl"].mean()
+    # The refinements below touch this fit ONLY -- `nest` above (the model
+    # feature `g_nested`) is deliberately left alone, which is what keeps warm
+    # rows bit-identical. See PRIOR_ACTIVE_ORDINAL_GUC.
+    nest_a = nested_prior(act, prior_a,
+                          layers=list(NEST_LAYERS) + list(PRIOR_ACTIVE_EXTRA_LAYERS),
+                          ordinal_guc=PRIOR_ACTIVE_ORDINAL_GUC,
+                          all_guc=meta["guc"].dropna().unique())
+    return tables, seas, glob, prior, nest, (nest_a, prior_a)
 
 
 META_COLS = [ID, "guc", "lokasyon", "il", "bolge", "ilce", "lok_depth",
@@ -379,7 +484,7 @@ def build(hist, frame, cutoff, meta=None, wx=None, cal=None):
     wx = W.load() if wx is None else wx
 
     mf, month_prof, dow_prof = meter_features(hist, cutoff)
-    tables, seas, glob, prior, nest = group_features(hist, meta, cutoff)
+    tables, seas, glob, prior, nest, nest_act = group_features(hist, meta, cutoff)
     mbeta = weather_betas(hist, wx, "m", keys=(ID,), components=True)
 
     X = frame.copy()
@@ -414,6 +519,9 @@ def build(hist, frame, cutoff, meta=None, wx=None, cal=None):
     # contributes 0 where the group is unseen -- so it needs no fallback chain
     # of its own, and it is what a cold meter's prediction now rests on.
     X["g_nested"] = apply_nested(X, nest, prior)
+    # Same estimate, active fleet only. Cold rows are routed onto this by
+    # train.cold_prior_log; it is dropped before the model sees the matrix.
+    X["g_nested_active"] = apply_nested(X, nest_act[0], nest_act[1])
 
     # Best available level estimate. The nested estimate leads; the old flat
     # chain stays behind it purely as a backstop, since `g_nested` is never NaN.
@@ -479,7 +587,10 @@ def build(hist, frame, cutoff, meta=None, wx=None, cal=None):
     return X
 
 
-DROP = [ID, DATE, TARGET, "id", LOG, "cutoff"]
+# `g_nested_active` is post-processing input, not a feature: keeping it out of
+# the matrix is what makes the active-fleet prior stack on the calibrated recipe
+# without retraining. See PRIOR_ACTIVE_DAYS.
+DROP = [ID, DATE, TARGET, "id", LOG, "cutoff", "g_nested_active"]
 
 # Everything that came from outside the competition files. `is_holiday` is
 # deliberately NOT listed: a holiday flag existed before external data was
