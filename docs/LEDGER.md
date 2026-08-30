@@ -498,3 +498,46 @@ The n=16 cell does not *prove* big batches sit at λ≈1, and is not asked to:
 measurable neighbour to the application population gives 1.07 ± 0.17 —
 consistent with 1.0 — while the 1.57 driving the recommendation comes from the
 12.9% tail.
+
+
+## Final-submission nomination, pre-registered before #9's score
+
+§8e said select on evidence shape, not the public number, and then nobody wrote
+down what that yields. Writing it down *before* #9 returns, for the same reason
+every prediction here is written before its score.
+
+**The whole spread is 0.0065** — #6 = 1.04236, #8 = 1.04212, #9 ≈ 1.0404 — which
+is 2.6σ of paired noise at a 100% public board and **1.2σ at 20%**. And the
+private board's *single-score* sd at a 20–30% split is 0.05–0.06, ~8× the spread.
+**This decision is nearly free either way**, which is the honest frame: pick on
+principle, then stop thinking about it.
+
+Every change in the #6 → #8 → #9 chain passes all three clauses:
+
+| step | change | classification | board |
+|---|---|---|---|
+| #5 → #6 | prior fitted on the active fleet | passes | **measured**, 4.2σ |
+| #6 → #8 | ordinal `guc` + `tanim_len` | passes | unreadable, 0.10σ |
+| #8 → #9 | `--boundary` | passes | unreadable, 0.7σ (predicted) |
+
+So evidence shape does not discriminate between them — all three are clean —
+and the tie breaks on expected value, which orders them #9 < #8 < #6.
+
+> **Nominate #9. If two slots are allowed, nominate #9 and #6.**
+
+Not #8: it sits strictly between the two and hedges nothing. #6 is the right
+second slot because it is the last recipe whose gain the *board* confirmed, so
+the pair brackets exactly the one live risk — that a clause-passing sign is
+wrong on the two unreadable increments. Two slots, two genuinely different bets.
+
+**Pre-registered override.** If #9 returns worse than **1.0450** — a >2σ surprise
+against a near-arithmetic prediction — do not nominate it. That would mean
+`--boundary` is wrong rather than merely small, and it is diagnosable offline
+against the #8 feature matrix without spending another upload. Nominate #8 (and
+#6) instead.
+
+*How many final submissions this competition allows is not recorded anywhere in
+this repo.* `docs/evaluation.md` covers the metric and the top-20 jury process
+and is silent on it. It is on the Kaggle leaderboard page ("You may select up to
+N submissions"); Kaggle's usual default is 2. **Check it before the deadline** —
+the recommendation above is written to cover both 1 and 2.
