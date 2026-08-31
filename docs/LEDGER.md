@@ -26,6 +26,15 @@ One row per Kaggle notebook run. Record it at upload time, not later.
 | 8 | 2026-08-30 | #6 + ordinal `guc` + `tanim_len` in `g_nested_active` | 152 | **1.04212** |
 | 9 | 2026-08-31 | #8 + `BOUNDARY = True` (partial-read shift on 4,764 rows) | 152 | 1.04214 |
 | 10 | 2026-08-31 | #8 + **5-seed log-space average** (§k) | 152 | **1.03992** |
+| 11 | 2026-09-01 | #10 + `ROUNDS` 2000 → 3000 | 165† | *pending* |
+
+† **The `feats` column is stale from #5 onward and 165 is the measured value.**
+`len(cols)` — the list actually handed to LightGBM at
+`build_kaggle.py:263` — prints **165** at the real cutoff, and §k reports 165
+independently. The recipe's feature count did **not** change between #10 and
+#11; only `ROUNDS` did. The historical 152s are left as recorded because
+reconstructing each upload's count would mean rebuilding each frame, but they
+should not be copied into the jury notebook's board table at conversion time.
 
 ## #6: the first transfer estimate that landed
 
@@ -78,6 +87,110 @@ seed average *of #8's own recipe*, so it **dominates #8 in expectation** — a
 slate of {#10, #8} spends the second slot on a strictly dominated option. The
 second slot should hold a genuinely *different* recipe (a capacity arm), not the
 single-seed draw #10 was built from.
+
+## #11: ROUNDS 2000 → 3000, and the sign is deliberately NOT predicted
+
+**Pre-registered before the upload.** Recipe is #10 exactly — `agrilite`,
+31 leaves, lr 0.02, `feature_fraction` 0.7, `COLD_PRIOR = 0.0`,
+`BOUNDARY = False`, `SEEDS = [42, 7, 1337, 2024, 99]` — with the single constant
+`ROUNDS` moved 2000 → 3000.
+
+**This is not a ninth classified call, and it cannot become one.** It fails all
+three gate-1 clauses, not one: (a) the evidence is a fold-score curve, not a
+model-free measurement; (b) "optimal round count" is not measurable at the real
+cutoff, because there are no targets there; (c) the real cutoff extrapolates on
+both axes — 3,537,347 rows against fold ranges of 430,620 and 1,731,182, and an
+Apr–Jul season no fold covers. **The record stays 8 of 8 whatever this scores.**
+
+It is spent anyway, and §k's corrected framework is exactly why: with slots
+spare, gate 2 binds and candidates rank by **effect size, not confidence**. The
+fold deltas here are 5–10× the entire #6→#8→#9 spread, so this is readable in a
+way that nothing else in the queue is.
+
+### The measurement that changed the reason for running it
+
+The original rationale — *2000 was extrapolated from fold-scale curves and the
+full fit sees ~2× the rows, so the optimum must be higher* (jury notebook §8
+constraint 5) — **is contradicted by numbers already in `models/`.** Warm-only
+early-stop `best_iter`, which is the shipped population since `COLD_PRIOR = 0.0`
+routes cold rows past the booster; every `agrilite`-family run on record:
+
+| fold | cutoff | valid season | train rows (h=122) | `best_iter` |
+|---|---|---|---|---|
+| `aug_sep_2025` | 2025-07-31 | **summer** | 430,620 | **3939 – 4990** |
+| `sep_dec_2025` | 2025-08-31 | autumn | *more than summer* | **138 – 161** |
+| `dec_mar_2026` | 2025-11-30 | winter | 1,731,182 | **230 – 315** |
+
+`sep_dec_2025`'s cutoff is 31 days **later** than `aug_sep_2025`'s, so it trains
+on **more** rows — and its optimum falls 30×. Winter has 4× summer's rows and a
+*higher* optimum than autumn. The relation to row count is non-monotone in both
+directions; it cannot be the driver. **Season is.** The horizon is Apr–Jul.
+
+So the row-count argument was the #7 error in miniature: a monotone extrapolation
+past the range where it was measured. The replacement argument is the transfer
+rule that has actually been right 8/8 — **match on season** — and it points the
+same way, up, for a defensible reason instead of a broken one.
+
+On the season-matched fold 2000 sits **2.5× below the peak**: `best_iter = 4990`
+against a 5000 cap with patience 150, i.e. the curve never turned — five of
+the seven `agrilite` runs land exactly there, the other two at 4694 and 3939. **This also retires the queue's #12 (`ROUNDS = 1400`) before it
+costs a slot** — its stated job was to test whether 2000 was ever near the peak,
+and the file already answers no.
+
+### Why the sign is still withheld
+
+Note the jury notebook plots `rmsle_blend0.7` while `BLEND_ALPHA = 1.0` ships.
+Unblended — same trajectory truncated at different iterations, so perfectly
+paired with zero seed noise between points:
+
+| rounds | `dec_mar_2026` (winter) | `aug_sep_2025` (summer) |
+|---|---|---|
+| 2000 | 1.0620 | 0.7437 |
+| 3000 | 1.0871 (**+0.0252**) | 0.7398 (**−0.0040**) |
+| 4420 | — | 0.7358 |
+
+**The winter penalty is 6.3× the summer gain.** Season matching says weight
+summer; magnitude says the downside is much larger; and the horizon's first half
+(April–May) is shoulder season, not high summer. Two credible readings point
+opposite ways, which is the definition of sign-unknown. Blending damps both moves
+~45% and changes neither the ordering nor this conclusion.
+
+**Predicted: |Δ| ≳ 0.005, sign not claimed.** No magnitude floor is offered —
+§7c's three transfer ratios (0.96×, ~16×, uncomputable) forbid it.
+
+### What each outcome licenses, fixed in advance
+
+- **Score improves.** The season rule extends from feature transfer to capacity.
+  `ROUNDS = 4500` becomes the natural follow-up — that is where the
+  season-matched fold actually puts the optimum, and 3000 is still short of it.
+- **Score worsens.** The two non-summer folds govern at real scale despite the
+  season match, and `ROUNDS = 1400` reopens as the arm in the other direction.
+
+Either way it is one measurement of a curve, not a test of the framework.
+
+### Pre-upload validation (local, 2026-09-01)
+
+`run_nb.py` clean, 9/9 cells, all three checks run inside it.
+
+| quantity | #11 (3000 rounds) | reference |
+|---|---|---|
+| train / test rows | 3,537,347 / 714,688 | identical to §k |
+| features (`len(cols)`) | 165 | identical to §k |
+| 5-seed fit wall-clock | **2400 s** (480 s/seed) | 267–276 s/seed at 2000 (§k) |
+| across-seed sd, all rows | 0.0623 → warm ≈ **0.0706** | 0.0701 warm at 2000 (§k) |
+| prediction mean / median / zeros | 1826.9 / 997.6 / 8,479 | — |
+| `check_submission` | PASS | — |
+| `season_check` | mild under-ramp, within weather noise | — |
+
+Two things worth noting. **The seed lottery did not shrink with capacity**: warm
+σ is 0.0706 at 3000 rounds against 0.0701 at 2000, so the 5-seed average is
+buying the same variance reduction here and #10's gain is not at risk. And the
+per-seed means (1833.0 / 1855.4 / 1858.7 / 1845.8 / 1851.8) all sit **above** the
+ensemble's 1826.9, which is Jensen's inequality doing its job — averaging in log
+space and exponentiating must land below the mean of the raw means, and it does.
+
+Fit cost scales 1.77× for 1.5× the rounds, so a `ROUNDS = 4500` arm would be
+roughly 70 min of local validation and proportionally more Kaggle kernel time.
 
 ## Provenance warning
 

@@ -177,8 +177,35 @@ Parametreler taranmış küme (`src/capacity_sweep.py`): `num_leaves=31`,
 aynı toplam karmaşıklık için tur sayısının yaklaşık iki katına çıkması gerekir.
 Bir ara gönderimde ikisi ters yönde değiştirildi (31 yaprak **ve** 800 tur):
 model, 1,06963 puan alan referansa göre `yaprak × tur` cinsinden **üçte bir**
-kapasiteyle eğitildi ve puan 1,09317'ye geriledi. Aşağıdaki 2000 tur, 31
-yaprakta referansın etkin karmaşıklığını geri veriyor.
+kapasiteyle eğitildi ve puan 1,09317'ye geriledi. 2000 tur, 31 yaprakta o
+referansın etkin karmaşıklığını geri veriyordu.
+
+**Ama tur sayısını belirleyen şey kapasite değil, MEVSİM.** 2000'i seçerken
+gerekçe "tam eğitim ~2 kat satır görüyor, demek ki optimum daha yukarıda"
+şeklindeydi; bu çıkarım kayıtlı ölçümlerle **çelişiyor**. Vaktinden önce
+durdurma ile ölçülmüş `best_iter` değerleri (sıcak satırlarda, yani gemiye
+alınan `COLD_PRIOR = 0` yapılandırmasının popülasyonunda), `agrilite` ailesinin
+bütün koşuları:
+
+| fold | kesim | doğrulama mevsimi | eğitim satırı | `best_iter` |
+|---|---|---|---|---|
+| `aug_sep_2025` | 2025-07-31 | **yaz** | 430.620 | **3939 – 4990** |
+| `sep_dec_2025` | 2025-08-31 | sonbahar | *yazdan fazla* | **138 – 161** |
+| `dec_mar_2026` | 2025-11-30 | kış | 1.731.182 | **230 – 315** |
+
+`sep_dec_2025`'in kesimi `aug_sep_2025`'inkinden 31 gün **sonra**, yani daha
+**çok** satırla eğitiliyor — ve optimumu 30 kat düşüyor. Kışın satırı yazın 4
+katı, optimumu ise sonbaharınkinden yüksek. Satır sayısıyla ilişki iki yönde de
+monoton değil. **Optimal tur sayısını doğrulama mevsimi belirliyor**, ölçek
+değil — ve ufuk Nisan–Temmuz.
+
+Mevsim eşleşen tek fold'da 2000, zirvenin **2,5 kat altında** kalıyor
+(`best_iter = 4990`, üst sınır 5000, sabır 150 — yani eğri hiç dönmedi; yedi
+`agrilite` koşusunun beşi tam orada, kalan ikisi 4694 ve 3939). Aşağıdaki 3000 o yöne atılmış **temkinli
+bir adım**: mevsim kuralı yukarıyı gösteriyor, ama kış fold'unun cezası yazın
+kazancının 6,3 katı (karışımsız eğride 2000→3000 için kışta +0,0252, yazda
+−0,0040) ve ufkun ilk yarısı yaz değil geçiş mevsimi. **Bu yüzden işareti
+öngörülmüş bir test değil, işareti bilinmeyen bir ölçüm olarak kaydediliyor.**
 """))
 
 cells.append(code(r"""
@@ -187,7 +214,7 @@ import train as T
 
 PARAMS = {**T.PARAMS, "learning_rate": 0.02, "num_leaves": 31,
           "min_data_in_leaf": 100, "feature_fraction": 0.7}
-ROUNDS = 2000       # 31 yaprakta wx1 referansının etkin karmaşıklığı (bkz. yukarısı)
+ROUNDS = 3000       # mevsim eşleşen fold'un optimumuna doğru bir adım (bkz. yukarısı)
 BLEND_ALPHA = 1.0   # karışım KAPALI -- gerekçe aşağıdaki hücrede
 FEATURES = "agrilite"   # tam tarımsal blok yerine dar hali; ölçüm jüri defteri §7
 COLD_PRIOR = 0.0    # geçmişi olmayan trafolarda modele verilen ağırlık (0 = tamamen önsel)
@@ -484,13 +511,13 @@ Bu, dokümanlardaki **her** fold sıcak sayısının kötümser olduğu anlamın
 `sep_dec_2025`'te 0,072 kadar. O fold ~160 turda duruyor ve basitçe *yetersiz
 eğitilmiş* — "model `sep_dec_2025`'te naifi kaybediyor" gözlemi için soğuk
 payından çok daha iyi bir açıklama. Tam uyumda erken durdurma **yok**
-(`ROUNDS = 2000` sabit), dolayısıyla gemiye alınanı tarif eden sütun sağdaki.
+(`ROUNDS` sabit), dolayısıyla gemiye alınanı tarif eden sütun sağdaki.
 
 **2 — Çerçeve boyutu.** `dec_mar_2026` üzerinde **aynı sayıda rastgele SICAK**
 satır atıldığında sıcak RMSLE 0,7418 çıkıyor; hepsini tutmak 0,7400. Yani kazanç
 satır sayısından değil, satırların *soğukluğundan* geliyor.
 
-Gemiye alınan yapılandırmada (sabit 2000 tur, 2 tohum):
+Ölçüm, o tarihteki gemi yapılandırmasında yapıldı (sabit 2000 tur, 2 tohum):
 
 | fold | eğitimdeki soğuk pay | tut | çıkar | Δ |
 |---|---|---|---|---|
