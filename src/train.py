@@ -43,18 +43,28 @@ PARAMS = dict(
 
 
 def fit(Xtr, ytr, Xva=None, yva=None, cols=None, rounds=3000, params=None,
-        init_tr=None, init_va=None, weight_tr=None, es_mask=None):
+        init_tr=None, init_va=None, weight_tr=None, es_mask=None, dtrain=None):
     """init_tr/init_va: optional base margin (log space). When set, boosting
     learns the RESIDUAL from that baseline, and predictions must add it back
     (LightGBM's predict() returns only the boosted part).
 
     es_mask: boolean mask over Xva selecting the rows that drive EARLY
     STOPPING. Predictions are still produced for all of Xva; this only changes
-    which rows the stopping rule listens to. See early_stop_mask()."""
+    which rows the stopping rule listens to. See early_stop_mask().
+
+    dtrain: a prebuilt lgb.Dataset to train on instead of binning Xtr[cols]
+    again. Binning a 3.5M x 165 frame costs more than the boosting for a
+    multi-seed ensemble, and the bins do not depend on the seed -- so build it
+    once and pass it k times. When given, Xtr/ytr/weight_tr/init_tr are unused;
+    fold that information into the Dataset before passing it. Measured need:
+    ledger section k."""
     p = {**PARAMS, **(params or {})}
-    dtr = lgb.Dataset(Xtr[cols], ytr, free_raw_data=False, weight=weight_tr)
-    if init_tr is not None:
-        dtr.set_init_score(init_tr)
+    if dtrain is not None:
+        dtr = dtrain
+    else:
+        dtr = lgb.Dataset(Xtr[cols], ytr, free_raw_data=False, weight=weight_tr)
+        if init_tr is not None:
+            dtr.set_init_score(init_tr)
     cbs = [lgb.log_evaluation(200)]
     vs = []
     if Xva is not None:

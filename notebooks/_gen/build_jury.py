@@ -1415,6 +1415,30 @@ Açıkça yazıyoruz, çünkü her biri özel sıralama skoru için gerçek bir 
    **0,00022 = 0,09σ** içinde — üçü aynı skor. Bir yükleme yalnızca eşleştirilmiş
    gürültünün 2σ'sını (genel tabloda 0,0025, %20'lik bir tabloda 0,0055) aşarsa
    bir şey öğretir; son iki yüklememiz aşmadı ve bunu göndermeden önce yazdık.
+
+   **Ve bunu en sonunda doğrudan ölçtük.** `feature_fraction=0,7` uyumu gerçekten
+   tohuma bağlı kılıyor, ama hiçbir gönderim bunu hesaba katmamıştı: fold
+   sayılarının hepsi **iki tohumla** ölçülmüşken tam eğitim **tek tohumla**
+   koşuyordu. Aynı tarifi beş farklı tohumla, gerçek kesimde, gerçek test
+   çerçevesinde koştuk (hedef gerekmiyor):
+
+   | | |
+   |---|---|
+   | satır başına tohumlar arası sd, **sıcak** satırlar | **0,0701** |
+   | aynısı, **soğuk** satırlar | **tam olarak 0** (önsele yönlendiriliyorlar) |
+   | iki tek-tohumlu gönderim arasındaki fark (sıcak, RMS) | **0,0991 log birimi** |
+   | tohum piyangosunun **tamamını** kaldırmanın tablo değeri | **−0,00184** |
+
+   Soğuk satırdaki tam sıfır, varsayılan değil **ölçülen** bir sonuç: `COLD_PRIOR
+   = 0,0` o satırları modele hiç uğratmıyor. Asıl sonuç ise şu: iki gönderim
+   sıcak hatanın **%15'i** kadar ayrışıyor, ama bu skora **karesel** girdiği için
+   tamamını silmek yalnızca 0,00184 ediyor — **yani ayırmaya çalıştığımız üç
+   yüklemenin arasındaki toplam farkın 8,3 katı.** Üç tarif birbirinin
+   gürültüsünde değil; **tek bir tarifin iki kez koşulmasının** gürültüsünün
+   içindeler. Skorun bittiğini söylerken kastettiğimiz tam olarak bu — ve
+   gönderilen model artık **beş tohumun log-uzayı ortalaması**, çünkü bu
+   gürültüyü azaltmak bedava (§7b'nin (a)(b)(c) şartlarını kuruluş gereği
+   geçiyor) ve beklenen değeri negatif.
 """))
 
 cells.append(md(r"""

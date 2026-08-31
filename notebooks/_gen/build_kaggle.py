@@ -194,8 +194,17 @@ COLD_PRIOR = 0.0    # geçmişi olmayan trafolarda modele verilen ağırlık (0 
 COLD_SEAS = 1.0     # o önselde mevsim şeklinin ağırlığı -- 0 YAPMAYIN, aşağıya bakın
                     # 1,35'e çıkarmak denendi ve ELENDİ: (c) şartı düşüyor, 3d'ye bak
 BOUNDARY = False    # kısmi okuma düzeltmesi. ÖLÇÜLDÜ (ledger #9): -0,0017 bekledik,
-                    # +0,00002 aldık. Bu hücre birincil adaylığı (#8 = 1,04212)
-                    # tutuyor; True yapmak #9'u (1,04214) birebir üretir. Gerekçe 3d.
+                    # +0,00002 aldık. True yapmak #9'u (1,04214) birebir üretir.
+                    # Gerekçe 3d.
+
+# TOHUM ORTALAMASI (ledger §k). `feature_fraction=0,7` ve `bagging_fraction=0,8`
+# uyumu gerçekten tohuma bağlı kılıyor: aynı tarifi farklı tohumlarla koşan iki
+# gönderim SICAK satırlarda 0,0991 log birimi (RMS) farkla ayrılıyor. Beş tohumla
+# ÖLÇTÜK -- satır başına tohumlar arası sd, sıcak satırlarda sigma = 0,0701;
+# soğuk satırlarda tam olarak 0, çünkü onlar önsele yönlendiriliyor ve modele
+# hiç uğramıyor. k tohumun ortalaması sıcak kare hatadan sigma^2*(1-1/k)
+# siliyor. Tek satırlık liste = eski tek-tohumlu davranış.
+SEEDS = [42, 7, 1337, 2024, 99]
 
 # GERİ ALINDI (ledger #7): soğuk satırları eğitimden çıkarmak liderlik
 # tablosunda 1,04236 -> 1,05094 yaptı, yani İŞARET YANLIŞTI. Fold'lar soğuk
@@ -232,7 +241,33 @@ print(f"eğitim {len(Xtr):,} satır | test {len(Xte):,} satır | {len(cols)} öz
 
 cells.append(code(r"""
 ytr = np.log1p(Xtr[C.TARGET])          # log1p üzerinde L2 == ham ölçekte RMSLE
-model = T.fit(Xtr, ytr, cols=cols, rounds=ROUNDS, params=PARAMS)
+
+# Binleme (Dataset kurulumu) tohumdan bağımsız ve bir fit'ten pahalı, o yüzden
+# BİR KEZ kurulup k tohumda yeniden kullanılıyor -- k=5 için ~4 kat bin işi
+# tasarrufu ve tepe bellek tek fit'inkiyle aynı kalıyor.
+dtr = lgb.Dataset(Xtr[cols], ytr, free_raw_data=False)
+seed_preds = []
+for _s in SEEDS:
+    # Yalnızca EĞİTİM zamanı tohumları değişiyor. `data_random_seed` (ve onu
+    # türeten `seed`) Dataset kurulduktan sonra DEĞİŞTİRİLEMEZ -- LightGBM
+    # doğrudan hata veriyor -- çünkü o tohum binleme aşamasını yönetir ve biz
+    # binlemeyi bilerek paylaşıyoruz. Sonuç: bu topluluğun çeşitliliği, σ'yı
+    # ölçtüğümüz düzenekten (her tohum için ayrı süreç, dolayısıyla ayrı
+    # binleme) bir tık DAR. Yani beklenen kazanç −0,0015'in biraz ALTINDA
+    # kalır; iddia bu yönde muhafazakâr.
+    _p = {**PARAMS, "bagging_seed": _s, "feature_fraction_seed": _s,
+          "extra_seed": _s}
+    _m = T.fit(None, None, cols=cols, rounds=ROUNDS, params=_p, dtrain=dtr)
+    seed_preds.append(_m.predict(Xte[cols]))
+    print(f"  tohum {_s}: ortalama tahmin {np.expm1(seed_preds[-1]).clip(0).mean():.1f}")
+    del _m
+
+# ORTALAMA LOG UZAYINDA ALINIYOR, ham ölçekte değil. RMSLE'nin optimal nokta
+# tahmini E[log1p(y)] olduğu için ortalanacak büyüklük de log uzayındaki tahmin;
+# ham ölçekte ortalamak Jensen nedeniyle yukarı yanlı bir tahmin verirdi.
+model_log = np.mean(seed_preds, axis=0)
+print(f"{len(SEEDS)} tohum ortalandı | tohumlar arası sd (tüm satırlar): "
+      f"{np.std(seed_preds, axis=0, ddof=1).mean():.4f}")
 
 # Naif temel modelle log-uzayı karışımı denendi ve KAPATILDI (BLEND_ALPHA=1,0).
 # Fold taraması 0,7'yi öneriyordu, ama o oyu veren iki fold yapısal olarak
@@ -243,7 +278,7 @@ model = T.fit(Xtr, ytr, cols=cols, rounds=ROUNDS, params=PARAMS)
 # kapsama) ve naif, 2025'in SICAK yazını 2,5 °C daha serin geçen 2026'ya
 # kopyalıyor. Aynı yapıya sahip tek fold (dec_mar) karışıma zaten hayır demişti.
 # Liderlik tablosu bunu doğruladı; ağırlık 1,0'a alındı.
-pred_log = (BLEND_ALPHA * model.predict(Xte[cols])
+pred_log = (BLEND_ALPHA * model_log
             + (1 - BLEND_ALPHA) * Xte["naive_log"].to_numpy())
 
 # SOĞUK BAŞLANGIÇ YÖNLENDİRMESİ -- bir sonraki hücrede gerekçesi var.
