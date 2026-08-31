@@ -852,3 +852,124 @@ exogenous proxy for it.
 - **The public/private split share is still unmeasured.** The noise table above
   brackets it at 10%–100% and every conclusion in this file holds across that
   range. `docs/description.md` and `docs/data-description.md` are still 0 bytes.
+
+
+# Reopened again (2026-08-31, second pass): four measurements, one live lever
+
+Sarp reopened the score after §12 closed it, asking for improvements "in
+reasonable scope" with the presentation two days out. Four questions, none of
+which had been asked before. **One reframes the problem, three close, and a
+fifth finding is a plain code inconsistency that is the only live candidate.**
+Reproduction: `models/_an/q21`–`q24`.
+
+## f. Zeros are 4% of the rows and 42% of the error — the decomposition nobody ran
+
+Every decomposition on record splits the error by meter (cold vs warm) or by
+component (level / month / day). **None split it by the magnitude of the
+actual**, and RMSLE is violently asymmetric in that direction: an actual of 0
+predicted at a typical cold level of 6.4 log units costs ~41, while a 100,000
+predicted at 200,000 costs 0.48.
+
+Scored model-free against the shipped estimators, three cutoffs pooled:
+
+| actual | rows | row share | **share of squared error** | RMSLE in bin |
+|---|---|---|---|---|
+| **= 0** | 46,905 | 4.1% | **41.9%** | 3.876 |
+| 1–10 | 11,839 | 1.0% | 2.4% | 1.855 |
+| 10–100 | 102,510 | 9.0% | 6.2% | 1.008 |
+| 100–1k | 400,860 | 35.0% | 14.5% | 0.780 |
+| 1k–10k | 566,503 | 49.5% | 28.5% | 0.920 |
+| > 10k | 16,473 | 1.4% | 6.4% | 2.560 |
+
+Split by population: on **cold** rows zeros are 6.5% of rows and **68.4%** of
+cold squared error; on warm rows, 3.6% of rows and 23.0%. Train is 4.69% exact
+zeros. **This is the single most useful reframing on record** — "cold level
+error" and "zero-ness" are largely the same statement, and the ledger had only
+ever said the first.
+
+## g. …but zero-ness IS the level channel, so it opens nothing
+
+The obvious next move — model P(zero) separately and predict
+`(1-p) * E[log1p(y) | y>0]` — cannot help, and the reason is measured rather
+than argued. For a cold meter over 5 cutoffs (4,624 meter-cutoffs, ≥30 horizon
+days):
+
+- The zero rate is **bimodal, not a rate**: **91.8%** of cold meters never read
+  zero and **6.8%** read zero more than half the time. Median 0, p90 0, p95 1.
+- **corr(zero rate, mean log level) = −0.809.** A dead meter is a meter whose
+  level is ~0; these are one variable, not two.
+- Out-of-sample (leave-one-cutoff-out) R² on the zero rate: `tanim_p6` group
+  mean **0.157**, `ilce` 0.041, `log1p(guc)` −0.004. Against §9d's measured cap
+  of **0.174** on cold *level* R² — the same signal, to within noise.
+- **No commissioning ramp.** P(zero) by days since first row: 0.051 / 0.051 /
+  0.051 / 0.048 / 0.051 / 0.050 / 0.057 for day 0, 1–3, 4–7, 8–14, 15–30,
+  31–60, 61+. Flat. New meters do not start dark.
+
+Since RMSLE's optimal point prediction is `E[log1p(y)]` whatever route you take
+to it, a two-part model estimates the same quantity from the same signal. The
+prior already spends `p6` on it. **Closed — but §3f should carry the table
+above, because it explains *why* the level channel dominates.**
+
+## h. The test frame's row pattern carries nothing
+
+Row existence is legal input (`check_leakage` group 6) and `--boundary` already
+used the run edges, so: do gaps, run length, or an early stop inside the horizon
+separate dead meters from live ones? Correlations with the zero rate are
+`density` +0.011, `tail_gap` −0.034, `n` +0.005, `span` +0.003; leave-one-cutoff-out
+R² is **−0.008**, worse than predicting the mean. And there is almost nothing to
+exploit even in principle: in the **real test frame**, 93.5% of the 7,036 meters
+are gapless and 96.6% run to 2026-07-31. **Closed.**
+
+## i. The within-month daily residual really is noise — §3f's label survives
+
+§3f named the 0.2819 rung "within-meter-month daily noise" without testing it,
+and `cold_prior_log` is `lvl + lam*seas_dev` with `seas_dev` a district×**month**
+index — so cold predictions are constant inside a calendar month and *all*
+within-month structure is unmodelled for 22.16% of test rows. Worth checking,
+because a perfect within-month daily signal on cold rows prices at −0.0085 board
+(3.4σ). Out-of-sample R² on the within-meter-month deviation (sd 0.343), five
+cutoffs:
+
+| index fitted on history ≤ cutoff | out-of-sample R² |
+|---|---|
+| month × day-of-week | 0.0006 |
+| day-of-week only | 0.0006 |
+| month × day-of-week + holiday | 0.0008 |
+| `ilce` × month × day-of-week | 0.0025 |
+| month × day-of-month | −0.0032 |
+
+Fitting on everything *except* Apr–Jul 2025 and scoring on Apr–Jul 2025 — the
+season that actually matters — gives ≤0.0035. The effects are real but tiny
+against a within-month sd of 0.343: holiday −0.029, eve −0.017, Sunday −0.041,
+Thursday +0.019. At R² ≈ 0.0025 the −0.0085 becomes **−0.00002**. **Closed, and
+this one is a confirmation: the assumption §3f made was correct.**
+
+## j. `run_full` uses ONE seed; every fold number was measured at TWO
+
+Not a hypothesis — a code inconsistency. `src/train.py: run_full` calls `fit()`
+once and `model.predict()` once, while the comment at `train.py:278` records the
+shipping fold numbers as "fixed 2000 rounds, **2 seeds**", and `feature_fraction
+= 0.7` makes the fit genuinely seed-dependent. **Every submission on the board
+was a single draw from a distribution the fold harness was averaging over.**
+
+This is the only remaining candidate with a computable expected value, and it is
+the rare one that satisfies clause (c) by construction, like `--boundary`: the
+quantity that decides it — the per-row across-seed sd of the log prediction, σ —
+is measurable **at the real cutoff on the real test frame, with no targets**.
+
+If predictions are `f̄(x) + ε_s(x)` with `Var(ε) = σ²`, then averaging k seeds
+removes `σ²(1 − 1/k)` from the warm mean squared error (cold rows are routed
+deterministically and carry no seed dependence). Board arithmetic, from
+`board² = 0.2216·cold² + 0.7784·warm²` with warm ≈ 0.656:
+
+| per-row seed sd σ | k = 5 | verdict at 2σ = 0.0025 |
+|---|---|---|
+| 0.05 | −0.0008 | fails gate 2 |
+| 0.08 | −0.0019 | fails gate 2 |
+| 0.10 | −0.0030 | **passes at a 100% board** |
+| 0.15 | −0.0066 | passes at any share |
+
+**Measure σ before spending an upload.** Three `--full` runs at different seeds,
+per-row sd of `pred_log` on warm test rows, is ~15 minutes and decides it. Note
+this is a *variance* reduction, not a bias correction, so §9b's retired
+hypothesis has nothing to say about it either way.
