@@ -22,7 +22,7 @@ geçmişe bakarak tahmin ediyoruz. Metrik: **RMSLE**.
 
 ---
 
-### Çözümü şekillendiren beş karar
+### Çözümü şekillendiren altı karar
 
 1. **`log1p` uzayında, L2 amaç fonksiyonuyla modelle.** RMSLE zaten `log1p`
    üzerinde alınmış L2'dir; dolayısıyla bu seçim yarışma metriğini yaklaşık
@@ -45,9 +45,9 @@ geçmişe bakarak tahmin ediyoruz. Metrik: **RMSLE**.
 6. **Hangi kanıtın liderlik tablosuna aktarılacağını da ölçtük** — ve bu,
    çözümün en aktarılabilir parçası. Dokuz yükleme, #6'dan itibaren skor
    gelmeden **önce** yazılmış beklentiler, ve tutanı tutmayandan ayıran üç
-   şartlık bir sınıflandırma kuralı (§7b). Kural sekiz çağrının sekizini geriye dönük doğru
-   ayırıyor, bir kez önceden doğrulandı ve bir kez de bir yüklemeyi göndermeden
-   önce durdurdu (§7c).
+   şartlık bir sınıflandırma kuralı (§7b). Kural, kayıttaki sekiz çağrının
+   sekizini de doğru ayırdı — yedisi geriye dönük, biri (#7) yüklemeden önce —
+   ve bir kez de bir yüklemeyi göndermeden durdurdu (§7c).
 
 Bunun neden bir *sonuç* olduğunu gömmüyoruz: **iki kez,
 iyi kurulmuş bir çapraz doğrulama bizi yanlış yöne gönderdi** — α=0,7'lik naif
@@ -973,8 +973,8 @@ ve sicili şu:
 
 | | sayı |
 |---|---|
-| geriye dönük doğru sınıflandırdığı çağrı | **8/8** (5 yanlış, 3 doğru) |
-| **önceden** yaptığı ve tutan sınama | 1 (#7: "geçmez" dedi, geçmedi) |
+| doğru sınıflandırdığı çağrı | **8/8** (6 yanlış, 2 doğru) — 7'si geriye dönük |
+| **önceden** yapılan ve tutan sınama | 1 (#7: "geçmez" dedi, geçmedi) |
 | **önceden** bir yüklemeyi durdurması | 1 (`--cold-seas`, §7c) |
 
 Ve kuralın kendi sınırı da ölçüldü: **üç şart İŞARETİ satın alıyor, BÜYÜKLÜĞÜ
@@ -1064,10 +1064,10 @@ benzeyen tek fold hayır dedi. Üstelik gerçek kesimde naif, her trafonun **sı
 **Alınan ders:** bir fold'a, naifinin kendi-ayı kapsaması teste ne kadar
 benziyorsa o kadar ağırlık ver — eşit oy değil.
 
-### Liderlik tablosu defteri — sekiz yükleme
+### Liderlik tablosu defteri — dokuz yükleme
 
-Elimizdeki tek fold→test kalibrasyonu bu. Her satır bir Kaggle koşumu ve
-**skor gelmeden önce** bir tahmin kaydedildi.
+Elimizdeki tek fold→test kalibrasyonu bu. Her satır bir Kaggle koşumu; #6'dan
+itibaren her biri için **skor gelmeden önce** bir tahmin kaydedildi.
 
 | # | önceki en iyiye göre değişiklik | RMSLE |
 |---|---|---|
@@ -1145,9 +1145,15 @@ Kuralı kayıttaki her çağrıya geriye dönük uyguladık:
 | #6 aktif-filo önseli | var | var | var (%13,8 ∈ [%3,1; %15,9]) | geçer | **tuttu** (−0,0108) |
 | **#7 soğuk satırları çıkar** | **yok** | var | **yok** (%14,0 > %11,3) | **geçmez** | **yanlış** (+0,0086) |
 
-**Beş bağımsız yanlış çağrı, üç doğru.** İkisi kuralın *türetildiği* vakalar,
-yani gerçekten bağımsız skor 3 yanlış / 3 doğru — ve #7, kuralın ilk
-**önceden** yapılmış sınaması: şartın düştüğünü yüklemeden önce yazdık.
+**Altı yanlış çağrı, iki doğru — sekizi de doğru sınıflandırıldı.**
+Yanlışlardan ikisi (karışım ve #5) kuralın *türetildiği* vakalar, yani gerçekten
+bağımsız skor **4 yanlış / 2 doğru**. Sonuncu satır, #7, kuralın ilk **önceden**
+yapılmış sınaması: şartın düştüğünü yüklemeden önce yazdık.
+
+Son iki yükleme (#8 ve #9) bu tabloda **yok**, ve yokluğu kasıtlı: ikisi de üç
+şartı geçiyor, ama gerçekleşen hareketleri (−0,00024 ve +0,00002) gürültü
+tabanının altında kaldığı için "tuttu/tutmadı" diye puanlanacak çözünürlükte
+değiller. Bunun neden ayrı bir kapı olduğu aşağıda.
 
 ### Asıl hata bir sıralama hatasıydı
 
@@ -1388,6 +1394,24 @@ Açıkça yazıyoruz, çünkü her biri özel sıralama skoru için gerçek bir 
 6. **`agrilite` seçimi fold'lar arası oybirliği değil** (§7). Yaz fold'u lehine,
    kış fold'u aleyhine. Ufkun yaz olması gerekçemiz; mekanizmayı sınayabilen tek
    fold'un oyunu aldık.
+7. **Kaydettiğimiz beklentilerin BÜYÜKLÜĞÜ güvenilir değil — yalnızca işareti**
+   (§7b, §7c). Üç şartı geçen üç yükleme, üç ayrı oranla aktarıldı: #6 **0,96×**,
+   #8 **~16×**, #9'da ise oran hesaplanamıyor bile — −0,0017 bekleyip **+0,00002**
+   aldık. Aradaki farkı açıklayacak hipotezimiz vardı (*yanlılık düzeltmeleri
+   büyüklüğünü taşır, düşük R²'de çözünürlük iyileştirmeleri taşımayabilir*) ve
+   kendi iki sınamasını kendisi seçmişti: `--boundary` ile `--cold-seas 1,35`.
+   Biri (c) şartından düştüğü için gönderilmedi (§7c), diğeri **0,008σ**'lık bir
+   cevap döndürdü. Yani hipotez **çürütülmedi; sınanamaz olduğu için rafa
+   kaldırıldı** — ve bunu yazarken zaten sınanamazdı, çünkü önerdiği iki sınama
+   0,7σ ve 0,35σ'lık hareketlerdi. Diriltmek için ≥2σ değerinde bir yanlılık
+   düzeltmesi gerekiyor; o büyüklükteki tek kanal (soğuk seviye, 1,042 → 0,602)
+   §3f'de bu dosyanın sütunlarıyla erişilemez olarak fiyatlanıyor.
+
+   Özel sıralama açısından pratik sonucu şu: **bu defterdeki hiçbir sayı bir
+   büyüklük tahmini olarak okunmamalı.** #6, #8 ve #9 genel tabloda toplam
+   **0,00022 = 0,09σ** içinde — üçü aynı skor. Bir yükleme yalnızca eşleştirilmiş
+   gürültünün 2σ'sını (genel tabloda 0,0025, %20'lik bir tabloda 0,0055) aşarsa
+   bir şey öğretir; son iki yüklememiz aşmadı ve bunu göndermeden önce yazdık.
 """))
 
 cells.append(md(r"""

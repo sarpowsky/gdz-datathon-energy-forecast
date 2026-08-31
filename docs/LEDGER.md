@@ -143,11 +143,22 @@ Applied backwards to every call on record:
 | #5 routing magnitude (-0.02 to -0.09) | no | no | **no** (243d fold → 455d real) | fail | **failed** (-0.0147) |
 | `NEST_LAYERS` | yes | yes | yes | pass | **held** (5/5 cutoffs) |
 | `PRIOR_ACTIVE_DAYS` | yes | yes | yes (13.8% between 3.1% and 15.9%) | pass | **held** (-0.0108) |
-| `--boundary` (-0.0017) | yes | yes | yes | pass | untested; constants confirmed stable (EDA §10.4) |
+| **#7 drop cold rows from training** | **no** | yes | **no** (14.0% > 11.3%) | **fail** | **failed** (+0.0086) |
 
-**Five independent wrong calls and three right ones, all retrodicted.** Two of
-the five (the blend and #5) were the cases the rule was *derived* from, so the
-genuinely independent score is 3 wrong / 3 right. That is not n=1.
+**Six wrong calls and two right ones; all eight were classified correctly.** Two
+of the six (the blend and #5) were the cases the rule was *derived* from, so the
+genuinely independent score is 4 wrong / 2 right. That is not n=1. Seven are
+retrodictions; #7 is the one the rule called *before* the upload.
+
+*Corrected 2026-08-31.* This table previously carried `--boundary` as its eighth
+row, marked "untested", and the sentence under it read "five wrong and three
+right" — the third "right" was a submission that **had not been scored yet**.
+#9 has now scored it at +0.00002, so it could never have been the third right,
+and counting a pending upload as a success was the error. #8 and #9 are both
+excluded from the table on principle rather than swapped in: both pass all three
+clauses, and both returned moves (-0.00024, +0.00002) that gate 2 priced in
+advance as unreadable. Scoring either as "held" or "failed" would be reading a
+1.6σ and a 0.008σ result. The rule's record is 8 calls, not 10.
 
 Its content is narrower than it looks, though. "Measure out-of-sample on the
 population you will apply it to, and do not extrapolate" is just validity; what
@@ -244,8 +255,8 @@ same session the rule was written down.
 ### The rule itself is now stronger, not weaker
 
 This is its first **prospective** test. It said clause (c) failed; the call
-failed. Its record is now **6 independent retrodictions + 1 prospective
-confirmation** — a materially better position than at the start of the session,
+failed. Its record is now **7 retrodictions (5 of them independent of the
+rule's derivation) + 1 prospective confirmation** — a materially better position than at the start of the session,
 bought for one upload. The caveat was also written down *before* the score
 arrived, which is why the post-mortem is clean rather than a reconstruction.
 
@@ -481,7 +492,7 @@ Three things make this worth more than the 0.0009 it saves:
 
 1. **It is the rule's second prospective use and its first prevention.** #7
    confirmed the rule by failing. This one stopped an upload before it was sent.
-   The record becomes 6 retrodictions + 1 prospective confirmation + 1
+   The record becomes 7 retrodictions + 1 prospective confirmation + 1
    prospective prevention.
 2. **The bias fix reversed the sign of the evidence.** Before correcting for
    partial-May denominators, the batch trend ran the other way (bigger batch →
