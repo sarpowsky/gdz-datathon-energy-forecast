@@ -25,6 +25,7 @@ One row per Kaggle notebook run. Record it at upload time, not later.
 | 7 | 2026-08-29 | #6 + `DROP_COLD_TRAIN` (cold rows out of the training frame) | 152 | 1.05094 |
 | 8 | 2026-08-30 | #6 + ordinal `guc` + `tanim_len` in `g_nested_active` | 152 | **1.04212** |
 | 9 | 2026-08-31 | #8 + `BOUNDARY = True` (partial-read shift on 4,764 rows) | 152 | 1.04214 |
+| 10 | 2026-08-31 | #8 + **5-seed log-space average** (§k) | 152 | **1.03992** |
 
 ## #6: the first transfer estimate that landed
 
@@ -41,6 +42,42 @@ between measured points rather than extrapolating beyond them.** Prefer that
 shape of evidence.
 
 The balance did not move: cold start is still **60–69%** of squared error.
+
+## #10: the seed average landed at 1.03992, and it is still not a test
+
+**Predicted −0.00147 (k=5, σ=0.0701), realised −0.00220.** Best score on record,
+and the first move larger than 0.001 since #6. Read it carefully, because it is
+easy to read wrongly.
+
+**It still fails gate 2.** 0.00220 is **1.76σ** of paired noise at a 100% public
+board and **0.80σ** at 20% — under the 2σ bar both ways. The pre-registration
+said *ship it, do not call it a test, do not update the framework on the result*,
+and that stands unchanged now that the result is favourable. **This is not a
+ninth classified call. The record remains 8 of 8.** Counting a pre-registered
+non-test as a success the moment it looks good is precisely the inflation this
+framework exists to catch, and the temptation is stronger here than it was for
+`--boundary` only because the number came out the other way.
+
+**The 1.5× over-performance is not evidence of anything.** Inverting the realised
+gain gives an implied σ of **0.0858** against the measured 0.0701 — and 0.0858
+sits **inside the measured σ's own 5-seed sampling band of [0.0453, 0.0949]**
+(chi, 4 df, ±35%). The gap between predicted and realised is **0.58σ** of board
+noise. No mechanism needs inventing; a five-seed estimate of a standard
+deviation is simply this imprecise. Had the notebook not been forced to share
+its binning — which *narrows* diversity — the point estimate would have been a
+little higher still, which is the direction observed.
+
+**What it does settle, and this part is real.** The sign of a variance reduction
+is guaranteed by construction, unlike every bias correction on this board:
+averaging k draws cannot raise the expected squared error. So #10's superiority
+over #8 does **not** rest on reading a 1.76σ public delta — it rests on the
+mechanism. That distinction is what makes the nomination below safe.
+
+**Nomination, revised: #10.** And note the second slot changes shape. #10 is the
+seed average *of #8's own recipe*, so it **dominates #8 in expectation** — a
+slate of {#10, #8} spends the second slot on a strictly dominated option. The
+second slot should hold a genuinely *different* recipe (a capacity arm), not the
+single-seed draw #10 was built from.
 
 ## Provenance warning
 

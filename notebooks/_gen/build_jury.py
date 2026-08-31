@@ -1067,7 +1067,7 @@ benzeyen tek fold hayır dedi. Üstelik gerçek kesimde naif, her trafonun **sı
 **Alınan ders:** bir fold'a, naifinin kendi-ayı kapsaması teste ne kadar
 benziyorsa o kadar ağırlık ver — eşit oy değil.
 
-### Liderlik tablosu defteri — dokuz yükleme
+### Liderlik tablosu defteri — on yükleme
 
 Elimizdeki tek fold→test kalibrasyonu bu. Her satır bir Kaggle koşumu; #6'dan
 itibaren her biri için **skor gelmeden önce** bir tahmin kaydedildi.
@@ -1083,6 +1083,7 @@ itibaren her biri için **skor gelmeden önce** bir tahmin kaydedildi.
 | 7 | #6 + soğuk satırları eğitimden çıkar | 1,05094 |
 | 8 | #6 + önselde sıralı `guc` + `tanim_len` | **1,04212** |
 | 9 | #8 + `--boundary` (kısmi okuma düzeltmesi) | 1,04214 |
+| 10 | #8 + **beş tohumun log-uzayı ortalaması** | **1,03992** |
 
 **Yaprak sayısı ile tur sayısı tek bir düğme** (#1→#2→#3). Etkin kapasite ≈
 `num_leaves × tur`: #1 = 75.600, #2 = 24.800 (0,33 katı), #3 = 62.000. #2'de
@@ -1427,18 +1428,29 @@ Açıkça yazıyoruz, çünkü her biri özel sıralama skoru için gerçek bir 
    | satır başına tohumlar arası sd, **sıcak** satırlar | **0,0701** |
    | aynısı, **soğuk** satırlar | **tam olarak 0** (önsele yönlendiriliyorlar) |
    | iki tek-tohumlu gönderim arasındaki fark (sıcak, RMS) | **0,0991 log birimi** |
-   | tohum piyangosunun **tamamını** kaldırmanın tablo değeri | **−0,00184** |
+   | beş tohumu ortalamanın **ölçülen** tablo değeri (#10) | **−0,00220** |
 
    Soğuk satırdaki tam sıfır, varsayılan değil **ölçülen** bir sonuç: `COLD_PRIOR
    = 0,0` o satırları modele hiç uğratmıyor. Asıl sonuç ise şu: iki gönderim
    sıcak hatanın **%15'i** kadar ayrışıyor, ama bu skora **karesel** girdiği için
-   tamamını silmek yalnızca 0,00184 ediyor — **yani ayırmaya çalıştığımız üç
-   yüklemenin arasındaki toplam farkın 8,3 katı.** Üç tarif birbirinin
-   gürültüsünde değil; **tek bir tarifin iki kez koşulmasının** gürültüsünün
-   içindeler. Skorun bittiğini söylerken kastettiğimiz tam olarak bu — ve
-   gönderilen model artık **beş tohumun log-uzayı ortalaması**, çünkü bu
-   gürültüyü azaltmak bedava (§7b'nin (a)(b)(c) şartlarını kuruluş gereği
-   geçiyor) ve beklenen değeri negatif.
+   beş tohumu ortalamak tabloda **−0,00220** ediyor — **yani ayırmaya
+   çalıştığımız üç yüklemenin arasındaki toplam farkın 10 katı.** Üç tarif
+   birbirinin gürültüsünde değil; **tek bir tarifin iki kez koşulmasının**
+   gürültüsünün içindeler. Skorun bittiğini söylerken kastettiğimiz tam olarak
+   bu — ve gönderilen model artık **beş tohumun log-uzayı ortalaması** (#10,
+   **1,03992**, kayıttaki en iyi skor).
+
+   **Ama bunu bir sınama olarak sunmuyoruz, ve bu ayrım önemli.** Yükleme
+   öncesinde −0,0015 bekledik, −0,00220 aldık; bu bizim en iyi skorumuz olsa da
+   eşleştirilmiş gürültünün yalnızca **1,76σ'sı** — kendi koyduğumuz 2σ
+   okunabilirlik eşiğinin **altında**. Üstelik gerçekleşen kazancın ima ettiği
+   σ (0,0858), ölçtüğümüz σ'nın beş tohumluk örnekleme bandının (0,045–0,095)
+   **içinde**: yani beklentiyi aşması yeni bir mekanizma değil, beş tohumla
+   ölçülen bir standart sapmanın kendi belirsizliği. Bu yüzden §7b'deki sicili
+   **8/8'de bırakıyoruz**; önceden "sınama değildir" diye kaydedilmiş bir
+   yüklemeyi sonuç iyi geldi diye başarı hanesine yazmak, bu çerçevenin
+   engellemek için var olduğu şeyin ta kendisi olurdu. İşareti zaten mekanizma
+   garanti ediyordu: ortalama almak beklenen kare hatayı **yükseltemez**.
 """))
 
 cells.append(md(r"""

@@ -23,7 +23,7 @@
 **[EKRAN]**
 - GDZ Elektrik & ADM Elektrik × Coderspace — Grid Up Datathon
 - Trafo bazlı günlük tüketim tahmini · 2026-04-01 → 2026-07-31
-- Takım / isim · Kaggle: **RMSLE 1,04212**
+- Takım / isim · Kaggle: **RMSLE 1,03992**
 
 **[SÖZ]** Merhaba. 122 günlük, tamamen kör bir ufuk için 7.036 trafonun günlük
 tüketimini tahmin ettik. On iki dakikada size üç şey anlatacağım: problemi ne
@@ -43,7 +43,7 @@ sonuncusuna en çok vakit ayıracağım, çünkü asıl sonucumuz o.
 | Geçmiş | 2025-01-01 → 2026-03-31 (15 ay) |
 | Test | 7.036 trafo · 714.688 satır |
 | Metrik | **RMSLE** (düşük iyi, negatifler 0) |
-| Sonuç | **1,04212** · 9 yükleme · 3.537.347 eğitim satırı · 165 öznitelik (77'si dış kaynaklı) |
+| Sonuç | **1,03992** · 10 yükleme · 3.537.347 eğitim satırı · 165 öznitelik (77'si dış kaynaklı) |
 
 **[SÖZ]** Hedef **beş büyüklük mertebesine** yayılıyor; trafo gücü de 50'den
 35.800'e uzanıyor — küçük bir köy trafosuyla bir sanayi trafosu aynı tabloda.
@@ -287,11 +287,13 @@ tarifi yalnızca **tohum** (seed) değiştirerek beş kez koştuk.
 |---|---|
 | iki tek-tohumlu gönderim arasındaki fark (sıcak satır, RMS) | **0,0991 log birimi** |
 | soğuk satırlarda tohum değişkenliği | **tam olarak 0** (önsele yönlendiriliyor) |
-| tohum piyangosunun **tamamını** kaldırmanın tablo değeri | **−0,00184** |
+| beş tohumu ortalamanın **ölçülen** tablo değeri (#10) | **−0,00220** |
 | #6 → #8 → #9 arasındaki **toplam** fark | 0,00022 |
 
 ⇒ **Tek bir tarifin kendi tohum gürültüsü, ayırt etmeye çalıştığımız üç
-yüklemenin arasındaki farkın 8,3 katı.**
+yüklemenin arasındaki farkın 10 katı.** Önce ölçtük (−0,0015 bekledik), sonra
+gönderdik ve **1,03992** aldık — ama bu bile hâlâ okunabilirlik eşiğinin
+altında (1,76σ), o yüzden bunu bir *sınama* olarak sunmuyoruz.
 
 **[SÖZ]** Bu, çözümün en aktarılabilir parçası ve sizin işinizde de doğrudan
 karşılığı var. İki kez, düzgün kurulmuş bir çapraz doğrulama bizi yanlış yöne
@@ -316,11 +318,16 @@ sunmuyoruz.
 Ve bunu somutlaştıran son bir ölçüm: aynı tarifi yalnızca tohumu değiştirerek
 beş kez koştuk. İki tek-tohumlu gönderim sıcak satırlarda **0,0991 log birimi**
 farkla ayrılıyor — sıcak hatanın %15'i. Kulağa çok geliyor, ama skora
-**karesel** giriyor, dolayısıyla bu gürültünün tamamını kaldırmak tabloda
-yalnızca **0,00184** ediyor. Kıyaslayın: son üç yüklememizin arasındaki toplam
-fark 0,00022. Yani **tek bir tarifin kendi tohum gürültüsü, aylardır ayırmaya
-çalıştığımız üç yüklemenin arasındaki farkın sekiz katı.** Skorun bittiğini
-söylerken kastettiğimiz tam olarak bu.
+**karesel** giriyor. Beş tohumu ortalamayı gönderdik: tabloda **−0,00220**,
+yani **1,03992**. Kıyaslayın: son üç yüklememizin arasındaki toplam fark
+0,00022. **Tek bir tarifin kendi tohum gürültüsü, aylardır ayırmaya
+çalıştığımız üç yüklemenin arasındaki farkın on katı.**
+
+Ve dürüst olalım: bu bizim en iyi skorumuz olsa da **hâlâ okunabilirlik
+eşiğimizin altında** — eşleştirilmiş gürültünün 1,76σ'sı, 2σ'nın altı. Yani
+bunu bir *sınama* olarak sunmuyoruz; işareti mekanizma garanti ediyordu
+(ortalama alma beklenen kare hatayı yükseltemez), büyüklüğü ise hâlâ
+okunamıyor. Skorun bittiğini söylerken kastettiğimiz tam olarak bu.
 
 ---
 
