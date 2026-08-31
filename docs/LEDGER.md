@@ -1039,6 +1039,30 @@ recipe whose expected gain is unreadable. The nomination argued in
 which was observed non-positive; a seed-averaged #10 would not have that
 property. **Recommendation: recorded, not shipped. Nomination unchanged.**
 
+> **CORRECTED THE SAME DAY, and the correction matters more than the finding.**
+> The clause above is wrong on its load-bearing premise. Sarp pointed out he has
+> ~2 days of submission quota left, and **Kaggle keeps every submission — finals
+> are selected at the end.** So an upload cannot "swap" #8 for anything; #8
+> stays selectable no matter what else is sent. The only real costs are kernel
+> time and notebook churn. With that corrected, seed averaging is a free
+> variance reduction with positive expected value and **it ships** (notebook
+> `a25ea2b`, `SEEDS = [42, 7, 1337, 2024, 99]`, averaged in log space).
+>
+> **The general lesson, which outlives this row: when submission slots are
+> scarce, gate 1 (do I believe the sign?) binds. When slots are spare, gate 2
+> (is the effect readable?) binds instead.** They select opposite candidates —
+> gate 1 favours small confident changes, gate 2 favours large uncertain ones.
+> Four sessions of scarcity thinking had made that inversion invisible. #10 is
+> still NOT a test (gate 2 fails at every k); its second value is that removing
+> σ=0.0701 of prediction noise makes the *next* comparisons cleaner reads.
+>
+> One implementation note, found by validation rather than by reading: LightGBM
+> **refuses to change `data_random_seed` after a Dataset is constructed**,
+> because that seed drives binning — exactly the work the ensemble shares. Only
+> the training-time seeds vary in the notebook, so its diversity is a strict
+> subset of what this section measured, and the realised gain will sit a little
+> under −0.0015. Conservative in the right direction.
+
 ### The interpretive point, which is worth more than the lever
 
 Two submissions built from the identical recipe and different seeds disagree by
