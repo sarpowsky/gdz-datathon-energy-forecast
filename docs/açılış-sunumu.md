@@ -3,8 +3,8 @@
 
 > **Bu dosya nedir.** Slayt slayt sunum iskeleti + konuşma metni. Her slaytta
 > **[EKRAN]** = slayta konacak içerik, **[SÖZ]** = konuşulacak metin,
-> **[⏱]** = hedef süre. Toplam çekirdek **~12 dk**; `[+]` işaretli slaytlar
-> soru gelirse veya süre uzunsa açılacak yedeklerdir.
+> **[⏱]** = hedef süre. Toplam çekirdek **12,75 dk**, `[+]` dahil **15,25 dk**;
+> `[+]` işaretli slaytlar soru gelirse veya süre uzunsa açılacak yedeklerdir.
 >
 > **Kaynak defter:** `notebooks/submission/01-gdz-forecast.ipynb` (39 hücre,
 > Türkçe). Jüri bu defteri okumuş olacak — sunum defterle **çelişmemeli**;
@@ -12,8 +12,9 @@
 > defterdeki bölüm numarası yazılmıştır.
 >
 > **AÇIK SORU (Sarp'a):** sunum süresi ve slayt sınırı henüz bilinmiyor.
-> İskelet 12 dk'ya kurulu; 8 dk'ya inmek gerekirse **S5, S9, S11** düşer,
-> 20 dk'ya çıkarsa `[+]` slaytları girer. Çekirdek anlatı ikisinde de bozulmaz.
+> İskelet ~13 dk'ya kurulu; 8 dk'ya inmek gerekirse **S5, S9, S11** düşer
+> (−2,5 dk) ve S10 kısaltılır, 15+ dk varsa `[+]` slaytları girer. Çekirdek
+> anlatı ikisinde de bozulmaz.
 
 ---
 
@@ -253,7 +254,7 @@ satırlık bir onaylama, üç fold'un ikisinde 0,035–0,076 RMSLE değerinde.
 
 ---
 
-## S10 — Asıl sonuç: hangi kanıt liderlik tablosuna aktarılır · [⏱ 2:00] · *defter §7b, §7c*
+## S10 — Asıl sonuç: hangi kanıt liderlik tablosuna aktarılır · [⏱ 2:30] · *defter §7b, §7c*
 
 **[EKRAN]**
 
