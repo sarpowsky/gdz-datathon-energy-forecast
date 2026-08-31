@@ -973,3 +973,101 @@ deterministically and carry no seed dependence). Board arithmetic, from
 per-row sd of `pred_log` on warm test rows, is ~15 minutes and decides it. Note
 this is a *variance* reduction, not a bias correction, so §9b's retired
 hypothesis has nothing to say about it either way.
+
+## k. σ measured: the seed lottery is 0.0701, and it fails gate 2 by 27%
+
+§j left `run_full`'s single seed as "the one live lever" and specified the
+protocol that decides it. It has now been run. Reproduction:
+`models/_an/q25_seedvar.py <seed>` (one process per seed) then
+`models/_an/q25_sigma.py`. Five seeds — 42, 7, 1337, 2024, 99 — at the real
+cutoff on the real test frame, shipping recipe (#8: `agrilite`, 2000 rounds,
+lr 0.02, 31 leaves, `feature_fraction` 0.7, `COLD_PRIOR = 0.0`,
+`BOUNDARY = False`), 3,537,347 train rows / 165 features every time.
+
+**Caveats were written before the run and none of them moved:** this is a
+variance reduction, not a bias correction, so §9b's retired hypothesis says
+nothing about it; and k seeds cost k× the fit time (267–276s each locally)
+with no shared work to amortise.
+
+### The measurement
+
+| quantity | value |
+|---|---|
+| per-row across-seed sd of the shipped log prediction, **warm rows, rms** | **0.0701** |
+| … mean / median / p90 / max | 0.0507 / 0.0365 / 0.1001 / 1.0227 |
+| per-row sd, **cold rows** | **0.0000000000** (max, not mean) |
+| RMS gap between two single-seed submissions, warm rows | **0.0991** |
+| σ sampling error at k=5 (chi, 4 df) | ±35% → σ ∈ [0.0453, 0.0949] |
+
+**The cold row is the one that had to be checked rather than assumed, and it is
+exactly zero to ten decimal places.** `COLD_PRIOR = 0.0` routes all 158,369
+cold rows (22.16%) to `cold_prior_log`, which never touches the booster. The
+arithmetic below is therefore entitled to put the whole of σ on the warm 77.84%.
+
+### What it buys, and the verdict
+
+From `board² = 0.2216·cold² + 0.7784·warm²` with cold 1.8409, warm 0.656
+(identity check: 1.04209 against the ledger's 1.04212 — the back-solved
+constants are good to 3e-5):
+
+| k | warm | board Δ | at the optimistic end of σ |
+|---|---|---|---|
+| 2 | 0.6541 | −0.00092 | −0.00168 |
+| 3 | 0.6535 | −0.00122 | −0.00224 |
+| **5** | 0.6530 | **−0.00147** | −0.00269 |
+| 10 | 0.6526 | −0.00165 | −0.00303 |
+| **∞** | 0.6522 | **−0.00184** | — |
+
+**Gate 1: passes** — model-free, measured at the real cutoff, no targets, and
+clause (c) holds by construction (the estimation population *is* the
+application population).
+
+**Gate 2: FAILS, and not marginally.** −0.00147 at k=5 is **0.59×** the 0.0025
+threshold at a 100% public board and 0.27× the 0.0055 at a 20% board. The
+stronger statement is the k=∞ row: **removing the entire seed lottery is worth
+−0.00184, which is 0.73× the threshold.** There is no k that makes this
+readable. §j's own table predicted ≈−0.0015 at σ=0.07 by interpolation; the
+measurement reproduces its arithmetic.
+
+**So this is §9a's case: gate 1 pass + gate 2 fail.** Ship it if free, do not
+call it a test, do not update the framework on the result. **But it is not
+free**, and that is the part §j could not price in advance: shipping it means
+regenerating both notebooks, re-validating, and spending an upload two days
+before the presentation to replace a **known** 1.04212 with an **unmeasured**
+recipe whose expected gain is unreadable. The nomination argued in
+"Final-submission nomination" rests on #8 being the recipe every increment of
+which was observed non-positive; a seed-averaged #10 would not have that
+property. **Recommendation: recorded, not shipped. Nomination unchanged.**
+
+### The interpretive point, which is worth more than the lever
+
+Two submissions built from the identical recipe and different seeds disagree by
+**0.0991 log units RMS on warm rows — 15.1% of the warm RMSLE of 0.656.** That
+sounds decisive and is nearly worthless, because it enters the score **in
+quadrature**: √(0.656² − 0.0701²) = 0.6522.
+
+Set that against the board: **#6 → #8 → #9 span 0.00022, and one submission's
+own seed noise is worth 0.00184 — 8.3× the entire spread between the three
+uploads the last four sessions were spent separating.** The three recipes are
+not merely within noise of each other; they are inside the noise of a *single*
+recipe run twice. This is the sharpest available statement of why the score is
+finished, and it is now measured rather than argued.
+
+### Two loose ends, recorded because the rule is to prefer the measurement
+
+1. **The five seed means are 1822.1 / 1825.0 / 1827.5 / 1841.6 / 1845.5** (mean
+   1832.3, sd 10.5), while the shipped #8 notebook produces **1849.4** — that
+   is **+1.62 sd** above the five-seed mean and just outside their range. It is
+   not an anomaly at n=5, and there is a mechanical reason for it: these runs
+   set `seed`, `bagging_seed`, `feature_fraction_seed`, `data_random_seed` and
+   `extra_seed` all to the same value, while the shipped config sets only
+   `seed` and lets LightGBM derive the rest. **"Seed 42" here is a different
+   draw from "seed 42" there.** Nothing depends on it, but it means these five
+   draws do not contain the shipped one.
+2. **Two earlier attempts at this measurement were OOM-killed** and the cause is
+   worth recording, because the box has 15GB with ~10GB held by a browser and
+   an editor while the design matrix peaks at **7.6GB**. The first died to a
+   concurrently launched `check_leakage.py`; the second to a `shrink()` that
+   copied the frame before freeing the original. **One seed per process is the
+   design that works** — it rebuilds the frame each time (~75s, cheap against a
+   270s fit) and returns every byte to the OS on exit.

@@ -28,6 +28,11 @@ docs/*
 # ...except the upload ledger: it is the only fold-to-test calibration we have,
 # and keeping it untracked is how it drifted into four versions.
 !docs/LEDGER.md
+# ...and the jury deck: it is a DELIVERABLE, not a working note. It was 0 bytes
+# two days before the presentation and would have vanished on a fresh clone --
+# the same failure the ledger comment above describes, on the one artifact with
+# an external deadline.
+!docs/açılış-sunumu.md
 CLAUDE.md
 NEXT-STEPS.md
 
