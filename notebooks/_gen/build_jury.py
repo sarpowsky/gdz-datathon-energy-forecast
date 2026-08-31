@@ -357,42 +357,15 @@ partisi öznitelikleri (geçmişte güçlü, uygulanacağı soğuk trafolarda ko
 cells.append(md(r"""
 ### 3e. Soğuk satırların EĞİTİMDEKİ rolü — ölçtük, gönderdik ve yanıldık
 
-Soğuk satırlar yönlendirildikten sonra ortaya bir soru çıkıyor: bu satırların
-**eğitimde** ne işi var? Test anında tahminleri atıldığına göre yönlendirildikleri
-satırlara yardım edemezler; buna karşılık bölünmeleri modeli hiç kullanmadığımız
-bir nüfusa doğru çekerler.
-
-**Sonucu baştan söyleyelim: bunu gönderdik ve liderlik tablosunda kaybettirdi**
-(1,04236 → 1,05094, yani **işaret yanlıştı**). Geri aldık. Bölümü silmiyoruz,
-çünkü hem yöntemi hem de yanılgının teşhisi bu çözümün en aktarılabilir parçası
-— tam hikâye §7b'de.
-
-**Karıştırıcı 1 — erken durdurma ölçtüğümüz şeyi bozuyordu.** Fold düzeneği,
-soğuk satırları *içeren* bir doğrulama kümesinde erken duruyordu. Oysa
-`COLD_PRIOR = 0.0` o satırların tahminlerini atıyor: yani durdurma kuralı,
-modeli hiç kullanmadığımız bir nüfus tarafından yönetiliyordu — ve sıcak
-satırlar için **çok erken** durduruyordu. Düzelttik: durdurma artık yalnızca
-sıcak satırları dinliyor (`train.py --early-stop`).
-
-| `dec_mar_2026`, sıcak RMSLE | best_iter |
-|---|---|
-| tüm satırlarda duruyor (eski) | 0,7502 · 237 tur |
-| **yalnızca sıcak satırlarda duruyor** | **0,7152 · 751 tur** |
-| hiç durmuyor, sabit 2000 tur (tam uyumun yaptığı) | 0,7158 · 2000 tur |
-
-Düzeltilmiş kural, sabit 2000 turun performansını **0,0006 farkla** geri
-veriyor; eski kural ise 0,035 kaybettiriyor. Yani **bu defterde daha önce
-bildirilmiş her fold sıcak sayısı kötümserdi** ve düzeneğin kendisi, ölçmeye
-çalıştığımız etkiden büyük bir yanlılık taşıyordu.
-
-**Karıştırıcı 2 — satır sayısı mı, soğukluk mu?** Bir çerçeveden %11 satır
-çıkarmak tek başına bir etki yaratabilir. Kontrol: `dec_mar_2026` üzerinde
-**aynı sayıda rastgele SICAK** satır çıkarıldığında sıcak RMSLE 0,7418; hiçbir
-şey çıkarmamak 0,7400. Fark yok — etki satır sayısından değil, satırların
-*soğukluğundan*.
-
-İki karıştırıcı da elendikten sonra, gemiye alınan yapılandırmada (sabit 2000
-tur, 2 tohum):
+Yönlendirilen soğuk satırların **eğitimde** ne işi var? Test anında tahminleri
+atıldığına göre yardım edemezler; buna karşılık modeli hiç kullanmadığımız bir
+nüfusa doğru çekerler. Çıkardık, gönderdik, **liderlik tablosunda kaybettirdi**
+(1,04236 → 1,05094 — işaret yanlıştı) ve geri aldık. İki karıştırıcı önce elendi:
+erken durdurma kuralı soğuk satırlar tarafından yönetiliyordu ve bu defterdeki
+bütün fold sıcak sayılarını kötümser yapmıştı (düzeltmesi ve sonucu §7b'de); ve
+aynı sayıda rastgele *sıcak* satır çıkarmak hiçbir şeyi değiştirmiyor (0,7418'e
+karşı 0,7400) — etki satır sayısından değil, satırların soğukluğundan geliyor.
+Geriye kalan ölçüm, gemiye alınan yapılandırmada:
 
 | fold | eğitimdeki soğuk pay | tut | çıkar | Δ |
 |---|---|---|---|---|
@@ -401,10 +374,9 @@ tur, 2 tohum):
 | `dec_mar_2026` | %11,3 | 0,7233 | **0,7097** | **−0,0136** |
 | **gerçek tam uyum** | **%14,0** | | | |
 
-Soğuk payında monoton ve ~%8,7'de işaret değiştiriyor; gerçek kesim %14,0 ile
-eşiğin doğru tarafında görünüyor. **Ve tam olarak burada yanıldık:** %14,0 üç
-fold'un da *ötesinde*. Bunu yüklemeden **önce** yazdık, yine de gönderdik.
-Neden gönderdiğimiz ve neyi yanlış sıraladığımız §7b'de.
+Soğuk payında monoton ve ~%8,7'de işaret değiştiriyor — ama gerçek kesim %14,0
+ile üç fold'un da *ötesinde*. Bunu yüklemeden **önce** yazdık, yine de gönderdik.
+Neden gönderdiğimiz ve asıl dersin ne olduğu §7b'de.
 """))
 
 cells.append(md(r"""
@@ -472,12 +444,45 @@ trafoda **gün 0'da −0,656** (bu zaten bildiğimiz kısmi okuma), gün 1'den s
 **sıfır**: 8–14. günlerde −0,008, 22–30'da −0,001. Üstelik tek rampalı kohort
 *tek başına* devreye alınanlar; 2026-05-11'deki 1.326'lık parti — soğuk test
 satırlarının **%68'i** — tam olarak +0,000 gösteriyor.
-"""))
 
-cells.append(md(r"""
-Bu üç ölçüm bir arada hata bütçesini kapatıyor, ve bütçe bu çözümün her
-tasarım kararını açıklıyor: **en büyük tek blok, dosyadaki hiçbir sütunun
-ulaşamadığı soğuk trafo seviye hatası.**
+### Ve SICAK tarafta ne var? Aynı merdiveni oraya da kurduk
+
+Soğuk başlangıcı "en büyük blok" olduğu için önceliklendirdik ve
+tamamlayıcısını hiç denetlemedik — oysa "hatanın yalnızca dörtte biri" tek
+başına bakmamak için bir gerekçe değil. Aynı kâhin merdiveni, sıcak trafolarda:
+
+| sıcak satır tahmincisi | RMSLE |
+|---|---|
+| trafonun kendi geçmiş ortalaması | 0,9533 |
+| **kâhin: kendi gerçek ufuk ortalaması** | **0,4885** |
+| + kendi gerçek aylık sapması | 0,3469 |
+
+Sıcak kare hatanın **%73,7'si seviye KAYMASI**: trafonun geçmiş ortalaması ile
+ufuk ortalaması arasındaki hareket — sd 0,67–0,81 log birimi, ortalama ≈ 0, yani
+yanlılık değil dağılım. Trafo-ay içindeki günlük gürültü yalnızca %13,2.
+
+**Şerh: merdiven ölçümdür, liderlik tablosuna çevrimi DEĞİLDİR.** Soğuğun testte
+~1,84–1,90 aldığı ve tablonun 1,0421 olduğu varsayımından **geri çözülünce**
+sıcak RMSLE ≈ 0,60–0,66, soğuk ise kare hatanın %69–74'ü çıkar — bölümün
+başındaki %60-70 aralığının üst ucunda, çünkü o aralık fold'lardan, bu ise
+liderlik tablosundan geliyor. Aynı geri çözüm kusursuz bir sıcak *seviye*
+tahmincisini tabloda kabaca −0,05 … −0,13 eder. Aralıkların genişliği dürüst
+olanı: yukarıdaki üç satır ölçüldü, bu paragraftaki üç sayı ölçülmedi.
+
+**Yine de bu bir boşluk değil — çünkü kanal zaten döşenmiş.** Kesimde donmuş
+öngörücülerle, her seferinde bir kesim dışarıda bırakarak (6 kesim, 11.979
+trafo-kesim), kaymanın örneklem dışı **R²'si 0,352** ve altı kesimde de kararlı
+(0,19–0,48). İşi yapan üç öngörücü — `t28` (+0,616), `t91` (+0,422), `zf`
+(+0,291) — **zaten modelin sütunları**: `m_trend_28_365`, `m_trend_91_365`,
+`m_zero_frac`; `features.py` ayrıca `lvl_recent`'ı tam geçmiş ortalamasına değil
+`m_lt_mean_91`'e çapalıyor. Yani sıcak taraf küçük olduğu için değil, **ölçülüp
+zaten bağlandığı için** kapanıyor: buradan gelecek her kazanç iddiası, bu
+sütunları hâlihazırda tutan bir model üzerinde bir *fold skoru farkı* olurdu —
+§7b'nin (a) şartı, bu çerçevenin yakalamak için var olduğu kanıt türü.
+
+İki merdiven birlikte hata bütçesini kapatıyor, ve bütçe bu çözümün her tasarım
+kararını açıklıyor: **en büyük blok, dosyadaki hiçbir sütunun ulaşamadığı soğuk
+trafo seviye hatası; ikincisi sıcak seviye kayması, ve o modele zaten verildi.**
 """))
 
 cells.append(code(r"""
@@ -796,9 +801,7 @@ raporlar ve aslında kendi kör noktasını ölçüyor olurdu.
 Ama "boşluk yapısal" bir itiraf, tasarım değil. Aşağıdaki bölüm, bu düzeneği
 yeniden kursak neyi başka türlü yapacağımızı yazıyor — ve §7b'de anlatacağımız
 iki yanılgının ikisi de tam olarak buradaki eksiklerden çıktı.
-"""))
 
-cells.append(md(r"""
 ### 6b. Bu düzeneği yeniden kursak ne yapardık
 
 Bunu ayrı yazıyoruz çünkü fold tasarımındaki eksiklerimizi **sonradan**, iki

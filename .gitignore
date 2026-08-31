@@ -9,6 +9,13 @@ data/raw/*.csv
 data/interim/*
 data/processed/*
 models/*
+# ...except the analysis scripts: they are the reproduction for every closure in
+# docs/LEDGER.md, and they are small. Same three-line shape as the docs/ rule
+# below -- `models/*` excludes the _an DIRECTORY, so a negation under it never
+# matches until the directory itself is let through.
+!models/_an/
+models/_an/*
+!models/_an/*.py
 submissions/*
 reports/figures/*
 !**/.gitkeep

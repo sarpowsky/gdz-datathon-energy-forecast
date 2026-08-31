@@ -678,3 +678,177 @@ decides this on its own sampling, not on anything left in the queue: a 20–30%
 private split has a *single-score* sd of 0.05–0.06, **200× the 0.00024 that
 separates #6 from #8.** The nomination is close to free, which is the honest
 frame for it — pick on principle, then stop.
+
+
+# Closures that never became uploads (2026-08-31)
+
+**Why these are in the ledger.** They were written in `NEXT-STEPS.md` §12 and
+measured by `models/_an/q17`–`q20`, and *both of those paths are gitignored*
+(`.gitignore` lines 11 and 25). Five closures and four measurements would have
+vanished on a fresh clone — the exact failure this file's header warns about,
+one level down, for the second time. Recorded here because this is the only
+tracked file under `docs/`; the q-scripts were un-ignored in the same commit.
+
+**The reopen that produced them was legitimate, and it is not a precedent.**
+§9d closed cold start with the words *"do not reopen without a NEW information
+source"*, and external data is precisely the exception that closure named. It
+was carried out in full and returned **four measurements and zero uploads**. The
+queue is empty and the score is finished; that is the result, not an invitation.
+
+**Nothing below is a prospective prevention.** All five were generated and
+closed by measurement inside one session and never reached the queue. The
+record stands at **8 classified calls, 8 correct (6 wrong / 2 right; 4 wrong /
+2 right independent of the rule's derivation), 7 retrodictive + 1 prospective
+(#7), plus 1 prospective prevention (`--cold-seas 1.35`)**. Counting these as
+preventions would be the same inflation as counting an unscored `--boundary` as
+a success.
+
+## a. `tanim` as an ordinal ID — closed by measurement
+
+#8's content was that treating an *ordered* variable categorically destroys the
+axis. `tanim` is a numeric asset ID and had only ever been used categorically
+(p5/p6/p7 truncation); nobody applied #8's own lesson to it. ID space is
+genuinely spatial — **91.9%** of numerically adjacent len-8 IDs share a district
+against a 3.6% random baseline — so the question was real.
+
+k-NN-in-ID-space residual layer on the active fleet, five cutoffs, model-free:
+best cell (K=20, k=40) gives **−0.0036 cold, 4/5**; its neighbours give −0.0013
+(2/5) and **+0.0018** (2/5).
+
+**Rejected**, and the third reason is the mechanism: the best cell is a sweep
+maximum over 8 cells whose neighbours flip sign — no plateau, which is the exact
+criterion the nested prior's own k values were accepted on; corr(k-NN
+adjustment, true cold residual) = **+0.061**; and `p6` already reaches **91.2%**
+of cold meters, **83.6%** of ID-neighbours already share a p6, and the ones that
+cross a p6 boundary are *less* alike (|Δlevel| 2.04 vs 1.75). The truncation is
+already at the right granularity.
+
+## b. The cold prior's SCALE — and a number in §6 that does not reproduce
+
+§6 dismissed this in one sentence: *"optimal linear shrinkage buys only −0.011
+on cold RMSLE."* That deserved a second look, because **−0.011 is a cold delta
+and −0.0100 cold is exactly what shipped as #8** — the figure used to dismiss it
+was larger than the figure used to justify an upload.
+
+Re-measured at eight cutoffs, shrinking the level channel toward the prior's own
+mean and leaving `seas_dev` intact: slope of truth on prior 0.784–0.964 (mean
+0.866); gain from each cutoff's **own oracle w\*** = **−0.0034 cold, 5/8**;
+board equivalent at #6's transfer ratio ≈ **−0.0013 = 0.5σ**.
+
+**Rejected twice, and the second reason is decisive.** (1) Gate 2, *on the
+oracle*: −0.0034 is what hindsight-optimal w buys per cutoff; any real
+submission fixes w in advance and gets less. The ceiling is 0.5σ. (2) Gate 1
+clause (c): w\* trends with history length, corr = **−0.607**, and the real
+cutoff has **455 days against a measured span of 150–364** — 91 days outside
+every measured point, on an axis the effect demonstrably moves along. That is
+`--cold-seas`'s configuration and #7's before it.
+
+*On the −0.011:* it does not reproduce; this construction gives −0.0034 as the
+oracle bound. The two may be shrinking toward different targets (global mean vs
+the prior's own mean) and it is not reconciled. It does not matter for the
+decision — the smaller number makes §6's *conclusion* ("a better cold estimator,
+not a better-calibrated one") **stronger** than the argument it gave for it.
+Recorded because the rule here is to prefer the measurement.
+
+## c. The WARM error was never decomposed — and it is not small
+
+Every closure on record prices cold start on the grounds that it is 60–70% of
+squared error. **The complement was never audited.** The same oracle ladder q15
+ran for cold, run on warm meters at five cutoffs (`q19_warmbudget.py`):
+
+| warm estimator | RMSLE |
+|---|---|
+| own history mean | 0.9533 |
+| ORACLE: own true mean over the horizon | **0.4885** |
+| + own true monthly deviation | 0.3469 |
+
+**73.7%** of warm squared error is level *drift*; within-meter-month daily noise
+is the remaining floor. That ladder is **measured** — five cutoffs, model-free.
+
+**Two corrections to §12c as first written, both found by re-deriving it.**
+
+1. *The noise floor is 13.2%, not 11.9%, against this ladder.* 11.9% is
+   (0.3469/1.0069)², i.e. measured against the **naive** baseline (own mean +
+   district×month index, 1.0069). Against the ladder's own first rung — the
+   meter's own history mean, 0.9533 — it is (0.3469/0.9533)² = **13.2%**. Both
+   are right; they have different denominators, and the notebook quotes the one
+   that matches the rungs it prints.
+2. *The board translation mixed two different cold inputs and must be a range.*
+   §12c quoted warm ≈ 0.605 (which back-solves from cold = **1.90**, the
+   fold-measured value) and −0.075 board (which back-solves from cold =
+   **1.8409**, §8's board-inverted value). Held consistent:
+
+   | cold input | warm RMSLE | cold share of sq. error | perfect warm *level* |
+   |---|---|---|---|
+   | 1.8409 (board-inverted, §8) | 0.656 | 69.2% | −0.074 |
+   | 1.9036 (fold-measured, #8) | 0.603 | 73.9% | −0.048 |
+
+   So the honest figures are **warm ≈ 0.60–0.66**, **cold 69–74% of squared
+   error**, and a perfect warm level estimator worth roughly **−0.05 to −0.13**
+   depending on the cold input and on whether the fold oracle transfers in
+   absolute or in ratio. All of these are **back-solved, not measured**, and the
+   notebook labels them as such. The width is the point: the channel is large,
+   and that is all the number is asked to establish.
+
+## d. …but the warm channel is already wired, and that is why it closes
+
+A warm meter's level moves between its history mean and its horizon mean with sd
+**0.67–0.81** log units on well-observed meters (≥120d history, ≥60d horizon;
+0.88 across all warm meters — different populations, both correct), mean ≈ 0:
+dispersion, not bias. Leave-one-cutoff-out OLS on predictors frozen at the
+cutoff, 6 cutoffs, 11,979 meter-cutoffs (`q20_warmdrift.py`, reproduced):
+
+| predictor | corr with drift |
+|---|---|
+| `t28` (28d mean − 365d mean) | **+0.616** |
+| `t91` | +0.422 |
+| `zf` (zero fraction) | +0.291 |
+| `cov`, `lguc`, `stale` | −0.002, +0.022, +0.008 |
+
+**Out-of-sample drift R² = 0.352**, stable across all six held-out cutoffs
+(0.19, 0.26, 0.33, 0.39, 0.46, 0.48). Warm level drift is genuinely
+predictable — and **every predictor that does the work is already a model
+feature**: `m_trend_28_365`, `m_trend_91_365`, `m_zero_frac`, and
+`features.py:538` already anchors `lvl_recent` on `m_lt_mean_91` rather than the
+full-history mean.
+
+So the finding is *not* headroom. The channel is real, large, and **already
+plumbed**. Any claim of remaining warm gain from here would have to be a
+**fold-score delta on a model that already holds these columns** — clause (a),
+the failure mode this framework exists to catch. Closed on the same rule as
+everything else, but with the prize priced instead of assumed.
+
+## e. External data: exhausted for a STRUCTURAL reason
+
+The dominant channel is cold *level* and it needs **per-meter** information.
+Every external source is keyed on `(district, date)` or `(date)` alone, and
+district is already in the prior and already priced — flat `ilce` as a prior
+layer scores **+0.0049, winning 0/5**.
+
+The blocker is a **missing key, not a missing dataset**: `tanim` is a private
+utility's internal asset ID and no public source maps it to a location. Only
+**6 of 5,344** meters carry a human-readable name (`Sarıgöl TR-67`,
+`KISIK DM-1/TR-32`); the other 99.9% are bare numerics. Per-transformer land
+use, irrigation-scheme membership or connected load — the columns §6b asks GDZ
+for — cannot be joined from outside.
+
+What remains reachable is `(date)`-keyed and cannot touch cold dispersion:
+national tariff steps (EPDK), the school calendar, tourism seasonality. Each
+shifts every meter on a date by roughly the same amount, so none can move the
+*between-meter* level error that dominates; and an elasticity fitted on 2025's
+price steps and applied to 2026's is clause (c) again. `s_ilce` already carries
+district×month shape, fitted on the target itself, which strictly dominates any
+exogenous proxy for it.
+
+**External data is exhausted, and provably so rather than tiredly so.**
+
+## Still open, and neither is a modelling question
+
+- **The finals nomination is decided and not executed.** #8; with two slots, #8
+  and #9. Argued above as a revision of a pre-registration. It has to be done on
+  Kaggle. How many slots the competition allows is still not recorded anywhere
+  in this repo — the leaderboard page says "You may select up to N"; Kaggle's
+  default is 2.
+- **The public/private split share is still unmeasured.** The noise table above
+  brackets it at 10%–100% and every conclusion in this file holds across that
+  range. `docs/description.md` and `docs/data-description.md` are still 0 bytes.
