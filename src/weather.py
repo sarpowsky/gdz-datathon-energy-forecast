@@ -17,7 +17,7 @@ LEAKAGE CONTRACT -- read before adding anything here
     It never touches `tuketim`. That is what makes it safe to join directly
     onto any row at any cutoff, exactly like `month` or `is_weekend`:
 
-      * The project's "no short lags" rule (CLAUDE.md #2) bans lags OF THE
+      * The project's "no short lags" rule bans lags OF THE
         TARGET, because no actuals arrive during the horizon. Weather lags are
         a different object -- the archive covers every horizon date, so
         `w_tmean_7d` on 2026-07-15 is genuinely available at scoring time.

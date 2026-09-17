@@ -1,7 +1,7 @@
 """Sweep LightGBM capacity on a fold, reporting pure and blended RMSLE.
 
 num_leaves=63 / min_data_in_leaf=300 was picked from a coarse look, not a
-sweep (NEXT-STEPS.md #3). This builds each fold's training frame ONCE and
+sweep. This builds each fold's training frame ONCE and
 trains every configuration on it, so a 5-config sweep costs one feature build
 plus five fits. Selection metric: the 0.7 model + 0.3 naive log-space blend
 (what we actually submit), with the pure model shown alongside.

@@ -131,7 +131,7 @@ def early_stop_mask(Xva, mode, cold_prior):
 #
 # 'lvl_est'  -- the hierarchy level estimate. For a warm meter it is the
 #               meter's own mean; for a cold one it is the nested empirical-Bayes
-#               prior (features.NEST_LAYERS). Measured best, see NEXT-STEPS.md.
+#               prior (features.NEST_LAYERS). Measured best.
 # 'naive'    -- lvl_est + seasonal deviation. Rejected earlier on the folds, and
 #               the cold-row measurement says why: adding the GROUP seasonal
 #               index to a cold meter makes it worse (1.849 -> 1.869), because
@@ -174,7 +174,8 @@ def cold_prior_log(X, lam=1.0):
     2025 actuals over the same months give +0.647 (x1.91). It is calibrated,
     and dropping it would under-predict cold July rows by ~0.36 log units.
     This is the same own-month-coverage trap that made the naive blend look
-    good on two folds and cost 0.023 on the leaderboard -- see NEXT-STEPS.md.
+    good on two folds and cost 0.023 on the leaderboard -- see
+    docs/MODELING-PLAN.md, "What the ledger established".
     """
     lvl = (X["g_nested_active"] if "g_nested_active" in X.columns
            else X["lvl_est"]).to_numpy(dtype=float)
@@ -496,7 +497,8 @@ def run_full(args):
     if args.blend_alpha < 1.0:
         # log-space ensemble with the naive: buys its seasonal robustness on
         # the Apr-Jul transition at a small cost on stable windows. The weight
-        # is measured, not chosen -- see src/blend_sweep.py and NEXT-STEPS.md.
+        # is measured, not chosen -- see src/blend_sweep.py. The leaderboard
+        # later rejected it (docs/LEDGER.md #2); the default is 1.0.
         a = args.blend_alpha
         print(f"blending: {a} * model + {1 - a:.2f} * naive_log")
         pred_log = a * pred_log + (1 - a) * Xte["naive_log"].to_numpy()

@@ -172,7 +172,7 @@ EXCESS = {"cdd": "w_cdd_excess", "hdd": "w_hdd_excess", "dry": "w_smd_excess"}
 #     w = ss / (ss + LAMBDA);  est = w * own_slope + (1 - w) * group_slope
 # LAMBDA is in ss units (a meter with ss == LAMBDA keeps half its own slope).
 # The clips keep near-degenerate fits from proposing physically absurd
-# responses; see NEXT-STEPS.md for the calibration measurements.
+# responses. Calibrated on the folds; see docs/EXTERNAL-DATA.md section 6.
 BETA_SHRINK_LAMBDA = 30.0
 BETA_RAW_CLIP = (-1.0, 2.0)
 BETA_EST_CLIP = (-0.4, 0.8)
@@ -303,7 +303,7 @@ PRIOR_ACTIVE_DAYS = 91
 # That is a statement about the columns, NOT about irreducibility: an oracle
 # given each cold meter's own true mean level scores 0.348 against this
 # prior's 1.914, i.e. 96.7% of cold SQUARED error is level error that no
-# column we hold reaches. See NEXT-STEPS §8c.
+# column we hold reaches. See docs/LEDGER.md, "What #8 prices".
 #
 # Set both back to False / [] to reproduce the ledger #6 prior exactly.
 PRIOR_ACTIVE_ORDINAL_GUC = False
@@ -466,7 +466,7 @@ def build(hist, frame, cutoff, meta=None, wx=None, cal=None):
     if len(hist) and hist[DATE].max() > cutoff:
         raise ValueError(
             f"hist reaches {hist[DATE].max().date()}, past cutoff {cutoff.date()} "
-            "-- features would leak the target (see CLAUDE.md rule 1)"
+            "-- features would leak the target (see docs/MODELING-PLAN.md)"
         )
     if len(frame) and frame[DATE].min() <= cutoff:
         raise ValueError(

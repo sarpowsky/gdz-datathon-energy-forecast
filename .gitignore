@@ -4,40 +4,26 @@ __pycache__/
 *.pyc
 .ipynb_checkpoints/
 
-# --- data & artifacts (large / regenerable) ---
-data/raw/*.csv
+# --- competition data: never redistributed, see data/raw/README.md ---
+data/raw/*
+!data/raw/README.md
+
+# --- derived data & run artefacts (regenerable) ---
 data/interim/*
 data/processed/*
 models/*
-# ...except the analysis scripts: they are the reproduction for every closure in
-# docs/LEDGER.md, and they are small. Same three-line shape as the docs/ rule
-# below -- `models/*` excludes the _an DIRECTORY, so a negation under it never
-# matches until the directory itself is let through.
-!models/_an/
-models/_an/*
-!models/_an/*.py
 submissions/*
 reports/figures/*
+analysis/*_results*
+*.log
 !**/.gitkeep
 
-# --- local working notes, intentionally untracked ---
-# `docs/*` not `docs/`: git does not descend into an excluded DIRECTORY, so a
-# negation under one never matches. Excluding the contents leaves the directory
-# walkable and lets the ledger through.
-docs/*
-# ...except the upload ledger: it is the only fold-to-test calibration we have,
-# and keeping it untracked is how it drifted into four versions.
-!docs/LEDGER.md
-# ...and the jury deck: it is a DELIVERABLE, not a working note. It was 0 bytes
-# two days before the presentation and would have vanished on a fresh clone --
-# the same failure the ledger comment above describes, on the one artifact with
-# an external deadline.
-!docs/açılış-sunumu.md
-# ...and figures the README embeds. `docs/*` only matches direct children, so
-# letting the directory through is enough.
-!docs/img/
+# --- local working notes, not published ---
 CLAUDE.md
 NEXT-STEPS.md
+docs/NEXT-SESSION.md
+docs/GITHUB-RELEASE-PLAN.md
+docs/açılış-sunumu.md
 
-# --- notebook self-install scratch (verbatim copy of src/, see notebooks/_gen) ---
+# --- notebook self-install scratch (a copy of src/, see notebooks/_gen) ---
 notebooks/*/gdz_src/

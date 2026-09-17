@@ -14,6 +14,11 @@ session you write a row into it.**
 
 One row per Kaggle notebook run. Record it at upload time, not later.
 
+*Publication note.* This file was a working log. It cites `NEXT-STEPS.md` and
+`NEXT-SESSION.md`, the project's day-to-day notes, which are not published.
+Every such citation backs a claim that is already stated here in full. Paths
+under `models/_an/` in the original log now live in `analysis/`.
+
 | # | date | recipe (delta from the previous best) | feats | RMSLE (public) | private |
 |---|---|---|---|---|---|
 | 1 | 2026-08-25 | 63 leaves, 1200 rounds, no blend, `noagri` | 145 | 1.06963 | – |
@@ -370,12 +375,12 @@ fold, i.e. 2-4x the paired sampling sd). And the public/private split is a
 fixed partition rather than a resample; if it is split by date rather than by
 meter the structure differs.
 
-**Is the public board the whole test set?** `docs/evaluation.md` refers to a
-*Private Leaderboard* ("Private Leaderboard'da ilk 20 sırayı alan
+**Is the public board the whole test set?** The competition's evaluation page
+refers to a *Private Leaderboard* ("Private Leaderboard'da ilk 20 sırayı alan
 katılımcılar"), so a public/private split exists and the public board is a
-subset. The share is not recorded anywhere locally -- `docs/description.md` and
-`docs/data-description.md` are still empty files. **Paste the competition's
-Data/Overview text in; it is the last unmeasured constant in the ledger.** The
+subset. The share is not recorded anywhere in this repository; the
+competition's data and overview pages were never copied into `docs/`. It is
+the last unmeasured constant in the ledger. The
 table above brackets the answer in the meantime, and every conclusion the
 ledger currently draws holds across the whole 10%-100% range.
 
@@ -949,7 +954,7 @@ frame for it — pick on principle, then stop.
 # Closures that never became uploads (2026-08-31)
 
 **Why these are in the ledger.** They were written in `NEXT-STEPS.md` §12 and
-measured by `models/_an/q17`–`q20`, and *both of those paths are gitignored*
+measured by `analysis/q17`–`q20`, and *both of those paths are gitignored*
 (`.gitignore` lines 11 and 25). Five closures and four measurements would have
 vanished on a fresh clone — the exact failure this file's header warns about,
 one level down, for the second time. Recorded here because this is the only
@@ -1117,7 +1122,7 @@ exogenous proxy for it.
   default is 2.
 - **The public/private split share is still unmeasured.** The noise table above
   brackets it at 10%–100% and every conclusion in this file holds across that
-  range. `docs/description.md` and `docs/data-description.md` are still 0 bytes.
+  range.
 
 
 # Reopened again (2026-08-31, second pass): four measurements, one live lever
@@ -1126,7 +1131,7 @@ Sarp reopened the score after §12 closed it, asking for improvements "in
 reasonable scope" with the presentation two days out. Four questions, none of
 which had been asked before. **One reframes the problem, three close, and a
 fifth finding is a plain code inconsistency that is the only live candidate.**
-Reproduction: `models/_an/q21`–`q24`.
+Reproduction: `analysis/q21`–`q24`.
 
 ## f. Zeros are 4% of the rows and 42% of the error — the decomposition nobody ran
 
@@ -1244,8 +1249,8 @@ hypothesis has nothing to say about it either way.
 
 §j left `run_full`'s single seed as "the one live lever" and specified the
 protocol that decides it. It has now been run. Reproduction:
-`models/_an/q25_seedvar.py <seed>` (one process per seed) then
-`models/_an/q25_sigma.py`. Five seeds — 42, 7, 1337, 2024, 99 — at the real
+`analysis/q25_seedvar.py <seed>` (one process per seed) then
+`analysis/q25_sigma.py`. Five seeds — 42, 7, 1337, 2024, 99 — at the real
 cutoff on the real test frame, shipping recipe (#8: `agrilite`, 2000 rounds,
 lr 0.02, 31 leaves, `feature_fraction` 0.7, `COLD_PRIOR = 0.0`,
 `BOUNDARY = False`), 3,537,347 train rows / 165 features every time.
