@@ -18,7 +18,9 @@ Same oracle ladder q15 ran for cold, on WARM meters (>=1 day of history):
 Model-free: no model is trained. The gaps name what any model could win.
 """
 import sys
-sys.path.insert(0, "/home/sarpowsky/Development/Projects/GDZ-DATATHON/src")
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
 import numpy as np, pandas as pd
 import data as D, features as F, metrics as M, train as T
 from config import DATE, TARGET, ID
@@ -74,4 +76,4 @@ print(f"  irreducible daily noise    {m['oracle_month']:.4f} RMSLE")
 sq = m['oracle_month']**2 / m['hist_seas']**2
 print(f"\n  share of warm SQUARED error that is within-meter-month noise: {sq:.1%}")
 print(f"  mean warm level drift: {df.drift_mean.mean():+.3f} +- {df.drift_sd.mean():.3f} log units")
-df.to_csv("/home/sarpowsky/Development/Projects/GDZ-DATATHON/models/_an/q19_results.csv", index=False)
+df.to_csv(ROOT / "models/_an/q19_results.csv", index=False)

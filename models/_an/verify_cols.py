@@ -1,7 +1,9 @@
 """Is any column the MODEL sees changed by the two new prior switches?
 Checked at the real cutoff on the full test matrix, not on a fold."""
 import sys
-sys.path.insert(0, "/home/sarpowsky/Development/Projects/GDZ-DATATHON/src")
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
 import numpy as np, pandas as pd
 import data as D, features as F
 from config import TRAIN_END

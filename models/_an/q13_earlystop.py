@@ -14,7 +14,9 @@ lvl_est was best_iteration instability (48 / 315 / 12), which is an objection
 to early stopping and therefore may be an artefact of the same bug.
 """
 import sys, time, json
-sys.path.insert(0, "/home/sarpowsky/Development/Projects/GDZ-DATATHON/src")
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
 import numpy as np, pandas as pd
 import data as D, features as F, metrics as M, train as T
 from config import DATE, TARGET
@@ -24,7 +26,7 @@ PARAMS = {"learning_rate": 0.02, "num_leaves": 31,
           "min_data_in_leaf": 100, "feature_fraction": 0.7}
 ROUNDS = 2000
 SEEDS = (42,)
-OUT = "/home/sarpowsky/Development/Projects/GDZ-DATATHON/models/_an/q13_results.csv"
+OUT = ROOT / "models/_an/q13_results.csv"
 
 FOLDS = [("dec_mar_2026", "2025-11-30", "2025-12-01", "2026-03-31"),
          ("sep_dec_2025", "2025-08-31", "2025-09-01", "2025-12-31"),

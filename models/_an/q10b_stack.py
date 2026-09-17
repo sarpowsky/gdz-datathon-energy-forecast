@@ -1,7 +1,9 @@
 """Q10b: do the guc-ordinal (Q7) and tanim_len (Q10) gains stack, and does
 layer ORDER matter? tanim_len is coarser than tanim_p6, so it should sit above."""
 import sys
-sys.path.insert(0, "/home/sarpowsky/Development/Projects/GDZ-DATATHON/models/_an")
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import numpy as np, pandas as pd
 import harness as H
 from config import DATE, ID

@@ -1,14 +1,15 @@
 """Q4c: close Q4 on the real test frame. The user's 422 warm meters stale 181+
 days carrying 33,634 rows -- what are they, and what do we predict for them?"""
 import sys
-sys.path.insert(0, "/home/sarpowsky/Development/Projects/GDZ-DATATHON/models/_an")
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import numpy as np, pandas as pd
 import harness as H, data as D
 from config import DATE, ID, TARGET
 
 tr, te = H.train(), D.load_test()
-sub = pd.read_csv("/home/sarpowsky/Development/Projects/GDZ-DATATHON/"
-                  "submissions/sub_lgb_actprior.csv")
+sub = pd.read_csv(ROOT / "submissions/sub_lgb_actprior.csv")
 te = te.assign(id=D.make_id(te)).merge(sub, on="id", how="left")
 te["plog"] = np.log1p(te[TARGET])
 cut = pd.Timestamp("2026-03-31")

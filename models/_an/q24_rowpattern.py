@@ -11,7 +11,9 @@ does a meter's row pattern -- how many days it appears, whether its days are
 contiguous, whether it stops early -- separate the dead meters from the live?
 """
 import sys
-sys.path.insert(0, "/home/sarpowsky/Development/Projects/GDZ-DATATHON/src")
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
 import numpy as np, pandas as pd
 import data as D
 from config import DATE, TARGET, ID

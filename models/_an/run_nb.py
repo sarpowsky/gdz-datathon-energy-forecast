@@ -6,8 +6,7 @@ src/, which is what we want to validate.
 """
 import json, pathlib, sys, time
 
-nb = pathlib.Path("/home/sarpowsky/Development/Projects/GDZ-DATATHON/"
-                  "notebooks/kaggle/01-submission.ipynb")
+nb = pathlib.Path(__file__).resolve().parents[2] / "notebooks/kaggle/01-submission.ipynb"
 cells = [c for c in json.loads(nb.read_text(encoding="utf-8"))["cells"]
          if c["cell_type"] == "code"]
 print(f"{len(cells)} code cells")

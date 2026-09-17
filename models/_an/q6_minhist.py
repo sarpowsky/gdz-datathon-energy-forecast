@@ -5,7 +5,9 @@ train_start + min_hist, so 120 -> first cutoff 2025-05-01 and 89 -> 2025-03-31.
 The question is which TARGET months that extra block supplies.
 """
 import sys
-sys.path.insert(0, "/home/sarpowsky/Development/Projects/GDZ-DATATHON/src")
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
 import numpy as np, pandas as pd
 import data as D
 from config import DATE, ID, TARGET, TRAIN_END

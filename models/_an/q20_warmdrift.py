@@ -16,7 +16,9 @@ thin history mean and a truncated horizon mean manufacture drift that is
 measurement noise rather than movement.
 """
 import sys
-sys.path.insert(0, "/home/sarpowsky/Development/Projects/GDZ-DATATHON/src")
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
 import numpy as np, pandas as pd
 import data as D
 from config import DATE, TARGET, ID
@@ -81,4 +83,4 @@ for cs in df.cutoff.unique():
 print(f"\n  mean out-of-sample drift R^2 = {np.mean(r2s):+.4f}")
 print(f"  => warm level error scales by sqrt(1-R2) = "
       f"{np.sqrt(max(1-np.mean(r2s),0)):.3f}")
-df.to_csv("/home/sarpowsky/Development/Projects/GDZ-DATATHON/models/_an/q20_results.csv", index=False)
+df.to_csv(ROOT / "models/_an/q20_results.csv", index=False)

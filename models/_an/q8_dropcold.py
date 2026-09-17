@@ -3,7 +3,9 @@ to the prior at test time (--cold-prior 0.0). So what are they doing in
 training? Measure dropping them; warm RMSLE is the readable number (sd 0.007).
 """
 import sys, time
-sys.path.insert(0, "/home/sarpowsky/Development/Projects/GDZ-DATATHON/src")
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
 import numpy as np, pandas as pd
 import data as D, features as F, metrics as M, train as T
 from config import DATE, TARGET
@@ -52,7 +54,7 @@ for name, cut, vs, ve in FOLDS:
                   f"overall={rec['overall']:.4f} iter={rec['best_iter']} "
                   f"({rec['secs']}s)", flush=True)
             pd.DataFrame(out).to_csv(
-                "/home/sarpowsky/Development/Projects/GDZ-DATATHON/models/_an/q8_results.csv",
+                ROOT / "models/_an/q8_results.csv",
                 index=False)
 df = pd.DataFrame(out)
 print("\n=== summary (warm RMSLE is the readable number, sd ~0.007) ===")

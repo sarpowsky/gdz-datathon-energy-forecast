@@ -11,7 +11,9 @@ Model-free: scores the shipped estimators (naive level, and the cold prior for
 cold rows) rather than training anything.
 """
 import sys
-sys.path.insert(0, "/home/sarpowsky/Development/Projects/GDZ-DATATHON/src")
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
 import numpy as np, pandas as pd
 import data as D, features as F, train as T
 from config import DATE, TARGET, ID

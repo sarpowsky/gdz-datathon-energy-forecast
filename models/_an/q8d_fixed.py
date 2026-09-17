@@ -7,7 +7,9 @@ early stopping at all (ROUNDS=2000 fixed), so this is the comparison that
 decides whether the change is shippable.
 """
 import sys, time
-sys.path.insert(0, "/home/sarpowsky/Development/Projects/GDZ-DATATHON/src")
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
 import numpy as np, pandas as pd
 import data as D, features as F, metrics as M, train as T
 from config import DATE, TARGET
@@ -50,7 +52,7 @@ for name, cut, vs, ve in [("dec_mar_2026", "2025-11-30", "2025-12-01", "2026-03-
             print(f"  {arm:11s} seed={seed}  warm={rec['warm']:.4f}  "
                   f"overall={rec['overall']:.4f}  ({round(time.time()-t0)}s)", flush=True)
             pd.DataFrame(out).to_csv(
-                "/home/sarpowsky/Development/Projects/GDZ-DATATHON/models/_an/q8d_results.csv",
+                ROOT / "models/_an/q8d_results.csv",
                 index=False)
 df = pd.DataFrame(out)
 print("\n=== FIXED-ROUNDS summary (this is the shipping configuration) ===")

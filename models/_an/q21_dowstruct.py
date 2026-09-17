@@ -14,7 +14,9 @@ Model-free. Fit a deviation index on history <= cutoff, apply to the horizon,
 score out-of-sample. No model is trained.
 """
 import sys
-sys.path.insert(0, "/home/sarpowsky/Development/Projects/GDZ-DATATHON/src")
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
 import numpy as np, pandas as pd
 import data as D, calendar_tr as CAL
 from config import DATE, TARGET, ID
@@ -92,4 +94,4 @@ if hol:
             print(f"  {c}: {g['mean'].to_dict()}  n={g['size'].to_dict()}")
     print("\n  by weekday (mean dev):")
     print("   ", tr.groupby("dow")["dev"].mean().round(4).to_dict())
-R.to_csv("models/_an/q21_results.csv", index=False)
+R.to_csv(ROOT / "models/_an/q21_results.csv", index=False)

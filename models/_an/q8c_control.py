@@ -2,7 +2,9 @@
 (b) run the confound control -- drop the SAME NUMBER of random WARM rows. If a
 random drop helps too, the effect is about training-frame size, not coldness."""
 import sys, time
-sys.path.insert(0, "/home/sarpowsky/Development/Projects/GDZ-DATATHON/src")
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
 import numpy as np, pandas as pd
 import data as D, features as F, metrics as M, train as T
 from config import DATE, TARGET
@@ -54,7 +56,7 @@ def go(name, cut, vs, ve, arms):
                   f"overall={rec['overall']:.4f} iter={rec['best_iter']} "
                   f"({round(time.time()-t0)}s)", flush=True)
             pd.DataFrame(out).to_csv(
-                "/home/sarpowsky/Development/Projects/GDZ-DATATHON/models/_an/q8c_results.csv",
+                ROOT / "models/_an/q8c_results.csv",
                 index=False)
 
 

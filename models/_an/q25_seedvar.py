@@ -35,13 +35,15 @@ Mirrors notebooks/_gen/build_kaggle.py: same PARAMS, ROUNDS, FEATURES,
 PRIOR_* switches, cutoffs and min_hist. BOUNDARY stays False (= #8).
 """
 import sys, time
-sys.path.insert(0, "/home/sarpowsky/Development/Projects/GDZ-DATATHON/src")
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
 import numpy as np, pandas as pd
 import config as C, data as D, features as F, train as T
 from samples import build_training_frame, rolling_cutoffs
 
 SEED = int(sys.argv[1])
-BASE = "/home/sarpowsky/Development/Projects/GDZ-DATATHON/models/_an/q25_results"
+BASE = ROOT / "models/_an/q25_results"
 
 PARAMS = {**T.PARAMS, "learning_rate": 0.02, "num_leaves": 31,
           "min_data_in_leaf": 100, "feature_fraction": 0.7,

@@ -9,10 +9,12 @@ Validated: at C=2025-11-30 it reproduces the real fold's cold RMSLE
 1.8690 (all-history prior) -> 1.8426 (active-fleet prior) exactly.
 """
 import sys
+from pathlib import Path
 import numpy as np
 import pandas as pd
 
-sys.path.insert(0, "/home/sarpowsky/Development/Projects/GDZ-DATATHON/src")
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
 import data as D
 from config import DATE, ID, TARGET
 

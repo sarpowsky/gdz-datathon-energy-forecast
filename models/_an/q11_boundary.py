@@ -1,7 +1,9 @@
 """Q11: BOUNDARY_SHIFT is three hardcoded constants. Re-derive them from
 history at each cutoff and see whether the value moves at the real cutoff."""
 import sys
-sys.path.insert(0, "/home/sarpowsky/Development/Projects/GDZ-DATATHON/models/_an")
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import numpy as np, pandas as pd
 import harness as H, data as D
 from config import DATE, ID, TARGET

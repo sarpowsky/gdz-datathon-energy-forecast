@@ -6,7 +6,9 @@ drop reweights the frame toward those, it changes the season mix the model is
 fitted on -- an unintended side effect nobody controlled for.
 """
 import sys
-sys.path.insert(0, "/home/sarpowsky/Development/Projects/GDZ-DATATHON/src")
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
 import numpy as np, pandas as pd
 import data as D
 from config import DATE, TRAIN_END

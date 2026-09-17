@@ -5,9 +5,11 @@ so it is safe to run against a partial sweep. Predictions are the FINAL shipped
 log-space vector (cold rows already routed to the prior).
 """
 import glob, re, sys
+from pathlib import Path
 import numpy as np, pandas as pd
 
-BASE = "/home/sarpowsky/Development/Projects/GDZ-DATATHON/models/_an/q25_results"
+ROOT = Path(__file__).resolve().parents[2]
+BASE = ROOT / "models/_an/q25_results"
 files = sorted(glob.glob(f"{BASE}_pred_seed*.npy"))
 if len(files) < 2:
     sys.exit(f"need >=2 seed files, found {len(files)}")

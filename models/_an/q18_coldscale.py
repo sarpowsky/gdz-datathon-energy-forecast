@@ -18,7 +18,9 @@ Model-free throughout: no model is trained, the prior is the shipped one, and
 every cold meter is scored out-of-sample on the 122 days after its cutoff.
 """
 import sys
-sys.path.insert(0, "/home/sarpowsky/Development/Projects/GDZ-DATATHON/src")
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
 import numpy as np, pandas as pd
 import data as D, features as F, metrics as M, train as T
 from config import DATE, TARGET, ID
@@ -83,4 +85,4 @@ print(f"  folds span {df.hist_days.min()}-{df.hist_days.max()} days; "
       f"{455 - df.hist_days.max()} days")
 print(f"\nmean cold delta from shrinking: {df.delta.mean():+.4f}  "
       f"wins {int((df.delta < 0).sum())}/{len(df)}")
-df.to_csv("/home/sarpowsky/Development/Projects/GDZ-DATATHON/models/_an/q18_results.csv", index=False)
+df.to_csv(ROOT / "models/_an/q18_results.csv", index=False)

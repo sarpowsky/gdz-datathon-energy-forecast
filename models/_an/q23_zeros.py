@@ -13,7 +13,9 @@ the group mean already encodes?
 Model-free, out-of-sample, five cutoffs. Nothing is trained.
 """
 import sys
-sys.path.insert(0, "/home/sarpowsky/Development/Projects/GDZ-DATATHON/src")
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
 import numpy as np, pandas as pd
 import data as D
 from config import DATE, TARGET, ID

@@ -3,7 +3,9 @@ warm meters also traverse? If so the regression should live in low-n_obs warm
 meters, and the real cutoff should have proportionally more of them than the
 folds where dropping won."""
 import sys
-sys.path.insert(0, "/home/sarpowsky/Development/Projects/GDZ-DATATHON/src")
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
 import numpy as np, pandas as pd
 import data as D
 from config import DATE, ID, TRAIN_END

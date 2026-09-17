@@ -13,7 +13,9 @@ Everything is fitted on history only and scored out-of-sample on genuinely cold
 meters at the same five cutoffs the shipped refinements were measured on.
 """
 import sys
-sys.path.insert(0, "/home/sarpowsky/Development/Projects/GDZ-DATATHON/src")
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
 import numpy as np, pandas as pd
 import data as D, features as F, metrics as M, train as T
 from config import DATE, TARGET, ID
@@ -122,4 +124,4 @@ for c in cols:
     print(f"  {c:12s} {m[c]:.4f}   delta {m[c]-m['base']:+.4f}   wins {wins}/{len(df)}")
 print(f"\nmean p6 coverage of cold meters by ACTIVE fleet: {df.p6_cov.mean():.1%}")
 print(f"mean corr(cold level residual, knn adjustment): {df.corr_resid_knn.mean():+.3f}")
-df.to_csv("/home/sarpowsky/Development/Projects/GDZ-DATATHON/models/_an/q17_results.csv", index=False)
+df.to_csv(ROOT / "models/_an/q17_results.csv", index=False)

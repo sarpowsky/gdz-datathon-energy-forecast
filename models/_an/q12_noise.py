@@ -6,7 +6,9 @@ cluster within a meter -- ~122 rows each), to get the sampling sd of RMSLE at a
 given row count. Then scale to candidate public-LB shares.
 """
 import sys
-sys.path.insert(0, "/home/sarpowsky/Development/Projects/GDZ-DATATHON/src")
+from pathlib import Path
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "src"))
 import lightgbm as lgb, numpy as np, pandas as pd
 import data as D, features as F, train as T
 from config import DATE, ID, TARGET
@@ -16,8 +18,7 @@ cut = pd.Timestamp("2025-11-30")
 hist = tr[tr[DATE] <= cut]
 valid = tr[(tr[DATE] >= "2025-12-01") & (tr[DATE] <= "2026-03-31")]
 X = F.build(hist, valid, cut)
-m = lgb.Booster(model_file="/home/sarpowsky/Development/Projects/GDZ-DATATHON/"
-                           "models/lgb_dec_mar_2026_agrilite_actprior.txt")
+m = lgb.Booster(model_file=str(ROOT / "models/lgb_dec_mar_2026_agrilite_actprior.txt"))
 cols = m.feature_name()
 Z = X.copy()
 for c in cols:
