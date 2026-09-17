@@ -3,7 +3,7 @@
 
 > **Bu dosya nedir.** Slayt slayt sunum iskeleti + konuşma metni. Her slaytta
 > **[EKRAN]** = slayta konacak içerik, **[SÖZ]** = konuşulacak metin,
-> **[⏱]** = hedef süre. Toplam çekirdek **12,75 dk**, `[+]` dahil **15,25 dk**;
+> **[⏱]** = hedef süre. Toplam çekirdek **13,0 dk**, `[+]` dahil **15,5 dk**;
 > `[+]` işaretli slaytlar soru gelirse veya süre uzunsa açılacak yedeklerdir.
 >
 > **Kaynak defter:** `notebooks/submission/01-gdz-forecast.ipynb` (39 hücre,
@@ -43,7 +43,7 @@ sonuncusuna en çok vakit ayıracağım, çünkü asıl sonucumuz o.
 | Geçmiş | 2025-01-01 → 2026-03-31 (15 ay) |
 | Test | 7.036 trafo · 714.688 satır |
 | Metrik | **RMSLE** (düşük iyi, negatifler 0) |
-| Sonuç | **1,03992** · 10 yükleme · 3.537.347 eğitim satırı · 165 öznitelik (77'si dış kaynaklı) |
+| Sonuç | **1,03992** · 11 yükleme · 3.537.347 eğitim satırı · 165 öznitelik (77'si dış kaynaklı) |
 
 **[SÖZ]** Hedef **beş büyüklük mertebesine** yayılıyor; trafo gücü de 50'den
 35.800'e uzanıyor — küçük bir köy trafosuyla bir sanayi trafosu aynı tabloda.
@@ -254,7 +254,7 @@ satırlık bir onaylama, üç fold'un ikisinde 0,035–0,076 RMSLE değerinde.
 
 ---
 
-## S10 — Asıl sonuç: hangi kanıt liderlik tablosuna aktarılır · [⏱ 2:30] · *defter §7b, §7c*
+## S10 — Asıl sonuç: hangi kanıt liderlik tablosuna aktarılır · [⏱ 2:45] · *defter §7b, §7c*
 
 **[EKRAN]**
 
@@ -289,6 +289,7 @@ tarifi yalnızca **tohum** (seed) değiştirerek beş kez koştuk.
 | soğuk satırlarda tohum değişkenliği | **tam olarak 0** (önsele yönlendiriliyor) |
 | beş tohumu ortalamanın **ölçülen** tablo değeri (#10) | **−0,00220** |
 | #6 → #8 → #9 arasındaki **toplam** fark | 0,00022 |
+| tur sayısını **1,5 katına** çıkarmanın tablo değeri (#11) | **0,00004** |
 
 ⇒ **Tek bir tarifin kendi tohum gürültüsü, ayırt etmeye çalıştığımız üç
 yüklemenin arasındaki farkın 10 katı.** Önce ölçtük (−0,0015 bekledik), sonra
@@ -328,6 +329,11 @@ eşiğimizin altında** — eşleştirilmiş gürültünün 1,76σ'sı, 2σ'nın
 bunu bir *sınama* olarak sunmuyoruz; işareti mekanizma garanti ediyordu
 (ortalama alma beklenen kare hatayı yükseltemez), büyüklüğü ise hâlâ
 okunamıyor. Skorun bittiğini söylerken kastettiğimiz tam olarak bu.
+
+Son bir örnek: modelin kapasitesini **yüzde elli** artırdık — tur sayısı 2000'den
+3000'e. Fold eğrisi 0,025'lik bir hareket vaat ediyordu; tabloda gerçekleşen
+**0,00004** oldu. Tohum piyangomuz, en büyük hiperparametre değişikliğimizden
+**elli kat** gürültülü.
 
 ---
 
@@ -370,8 +376,10 @@ etmemeyi tercih ediyoruz.
    soğuk R²'yi **0,174'te** bırakıyor.
 3. **Gözlenmiş hava durumu, tahmin edilmiş değil** — kurallara uygun ve beyan
    edildi, ama gerçek bir sistemde tahmin verisi olurdu.
-4. **Tur sayısı ölçüm değil, ölçüme dayalı bir dış değerleme** (2000 tur,
-   31 yaprak) — bu ufukta doğrulanmış değil.
+4. **Tur sayısı artık ölçüldü, ama optimumu bilmiyoruz** — 3000 turu gönderdik
+   (#11) ve tablo 2000'den **0,00004** ayırdı. `[2000, 3000]` bir *parantez*,
+   optimum değil; ve bu eksende fikri olan tek araç (fold eğrisi) 0,0016×
+   aktarım oranı sergiledi, yani dışarısı için yön veremez.
 5. **`agrilite` seçimi fold'lar arası oybirliği değil** (S11).
 
 **[SÖZ]** Beşini de açıkça yazıyoruz çünkü her biri özel sıralama için gerçek
@@ -427,8 +435,9 @@ Geriye dönük testte muhteşem görünürler, sahada tanımsızdırlar.
 
 **"Fold skorunuz neden tablodan farklı?"**
 Farklı olması gerekiyor ve farkın kendisini ölçtük (S10). Fold'lar iyimser;
-üç yüklememiz üç ayrı aktarım oranıyla geldi. Bu yüzden fold farkına değil,
-üç şarta göre karar veriyoruz.
+dört yüklememizin aktarım oranı **0,0016× ile 16×** arasında, yani dört
+büyüklük mertebesine yayılıyor. Bu yüzden fold farkına değil, üç şarta göre
+karar veriyoruz.
 
 **"Dış veri kullanmak serbest miydi?"**
 Evet — kaynakça bölümünde beyan şartıyla. `docs/EXTERNAL-DATA.md` tam listedir:
@@ -446,14 +455,18 @@ Denedik (S7). Sıfır oranı ile seviye korelasyonu −0,809 — tek değişken.
 ~0,05'te düz. Gerçek olan tek şey **gün 0'daki kısmi okuma** (−0,656). Onun
 için bir düzeltme yazdık, **yükleme #9 olarak gönderdik** ve tabloda
 **+0,00002** getirdi — yani ölçülebilir bir etkisi yok. Bu yüzden birincil
-adayımız (#8) o düzeltmeyi **kapalı** tutuyor: ölçüm desteklemediği bir
+adayımız (#10) o düzeltmeyi **kapalı** tutuyor: ölçüm desteklemediği bir
 karmaşıklığı taşımıyoruz.
 
 ---
 
 # SUNUM ÖNCESİ KONTROL LİSTESİ
 
-- [ ] **Kaggle finalleri seçildi mi?** Aday: **#8**; iki slot varsa **#8 + #9**.
+- [ ] **Kaggle finalleri seçildi mi?** Aday: **#10** (1,03992); iki slot varsa
+      **#10 + #11**. #11 kasten #8 değil: #10, #8'in tohum ortalaması olduğu
+      için #8'i beklenen değerde **domine ediyor**, dolayısıyla ikinci slotu
+      #8'e vermek onu boşa harcamak olurdu. #11 gerçekten *farklı* bir tarif
+      (1,5 kat kapasite) ve 0,016σ içinde aynı skoru alıyor.
       (Karar verilmiş, Kaggle'da **uygulanmamış**. `docs/LEDGER.md`.)
 - [ ] Sunum süresi ve slayt sınırı teyit edildi mi? (S5/S9/S11 düşer/girer)
 - [ ] Defter son hâliyle koşuyor mu — `models/_an/run_nb_jury.py` **14/14**

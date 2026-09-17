@@ -43,7 +43,7 @@ geçmişe bakarak tahmin ediyoruz. Metrik: **RMSLE**.
    söylerdi. Sürücü olarak kök bölgesi toprak nemi eklendi (§4b).
 
 6. **Hangi kanıtın liderlik tablosuna aktarılacağını da ölçtük** — ve bu,
-   çözümün en aktarılabilir parçası. Dokuz yükleme, #6'dan itibaren skor
+   çözümün en aktarılabilir parçası. On bir yükleme, #6'dan itibaren skor
    gelmeden **önce** yazılmış beklentiler, ve tutanı tutmayandan ayıran üç
    şartlık bir sınıflandırma kuralı (§7b). Kural, kayıttaki sekiz çağrının
    sekizini de doğru ayırdı — yedisi geriye dönük, biri (#7) yüklemeden önce —
@@ -967,7 +967,7 @@ sıcak sayılarını kötümser yapmıştı.
 cells.append(md(r"""
 ## 7b. Hangi kanıt liderlik tablosuna aktarılır? Ölçtük.
 
-**Bu bölümün sonucu, hikâyesinden önce geliyor.** Dokuz yükleme yaptık;
+**Bu bölümün sonucu, hikâyesinden önce geliyor.** On bir yükleme yaptık;
 #6'dan itibaren her birinin beklentisini **skor gelmeden önce** yazdık, ve
 tutanı tutmayandan ayıran şeyin ne olduğunu aradık. Bulduğumuz şey bir model iyileştirmesi değil, bir **sınıflandırma
 kuralı**: bir ölçümün liderlik tablosuna aktarılıp aktarılmayacağı, ölçümün
@@ -992,6 +992,14 @@ da yok — tur sayısı elle sabitlenmek zorunda. İlk gönderimde bu sayı (120
 tahmindi; `src/rounds_curve.py` ile ölçtük. Birincil fold'un doğrulama eğrisi
 ~256. iterasyonda dibe vurup bozuluyor; yaz fold'u ise binlerce iterasyon
 boyunca yavaşça iyileşiyor.
+
+Bu eğrinin **kendisini** en sonunda liderlik tablosunda sınadık (#11).
+Aşağıdaki sol panelde 2000 → 3000 adımı kışta **+0,0148**, yazda **−0,0019**;
+panel 0,7 karışımlı RMSLE çizdiği için, gönderilen **karışımsız** yapılandırmada
+aynı adım kışta **+0,0252**, yazda **−0,0040**. Tabloda gerçekleşen ise
+**+0,00004** oldu — kış kolunun **0,0016 katı**. Yani sorun eğrinin iki yöne
+çekmesi bile değil; **fold eğrisinin büyüklüğü gerçek kesime hiç
+aktarılmıyor.**
 
 **Karışım.** Fold tablosunun söylediği açıktı: model seviye-kararlı pencerelerde,
 naif temel model mevsim geçişlerinde kazanıyor. Log uzayında dışbükey karışım
@@ -1067,7 +1075,7 @@ benzeyen tek fold hayır dedi. Üstelik gerçek kesimde naif, her trafonun **sı
 **Alınan ders:** bir fold'a, naifinin kendi-ayı kapsaması teste ne kadar
 benziyorsa o kadar ağırlık ver — eşit oy değil.
 
-### Liderlik tablosu defteri — on yükleme
+### Liderlik tablosu defteri — on bir yükleme
 
 Elimizdeki tek fold→test kalibrasyonu bu. Her satır bir Kaggle koşumu; #6'dan
 itibaren her biri için **skor gelmeden önce** bir tahmin kaydedildi.
@@ -1084,10 +1092,21 @@ itibaren her biri için **skor gelmeden önce** bir tahmin kaydedildi.
 | 8 | #6 + önselde sıralı `guc` + `tanim_len` | **1,04212** |
 | 9 | #8 + `--boundary` (kısmi okuma düzeltmesi) | 1,04214 |
 | 10 | #8 + **beş tohumun log-uzayı ortalaması** | **1,03992** |
+| 11 | #10 + tur sayısı 2000 → 3000 | 1,03996 |
 
 **Yaprak sayısı ile tur sayısı tek bir düğme** (#1→#2→#3). Etkin kapasite ≈
 `num_leaves × tur`: #1 = 75.600, #2 = 24.800 (0,33 katı), #3 = 62.000. #2'de
 ikisini birden kısmak çöküşü yarattı.
+
+**Ama kapasite her yerde bu kadar keskin değil — bunu da ölçtük.** #11, #10'un
+tarifini yalnızca tur sayısında 2000 → 3000 yaparak tekrarladı; etkin kapasite
+62.000 → 93.000, yani **1,5 kat**. Tablo **+0,00004** verdi: eşleştirilmiş
+gürültünün **0,016σ'sı**, kayıttaki en küçük hareket. Karşılaştırın: #1→#2'nin
+0,33 katlık kapasite düşüşü tabloyu 0,0235 oynatmıştı. Yani kapasite yüzeyi
+genelde düz değil, **[2000, 3000] aralığında düz** — bir optimumun yakınında
+beklenen şey, ama fold eğrisinin aynı adım için vaat ettiğinin (kışta +0,0252,
+yazda −0,0040) de tamamen dışında. Gönderilen tarif bu yüzden 2000'de kalıyor: aynı skor, 1,77 kat
+daha ucuz eğitim.
 
 **Ve küçük hareketler okunamaz.** Liderlik tablosu iki gönderimi *aynı*
 satırlarda karşılaştırdığı için önemli olan büyüklük, tek bir skorun sd'si
@@ -1154,10 +1173,14 @@ Yanlışlardan ikisi (karışım ve #5) kuralın *türetildiği* vakalar, yani g
 bağımsız skor **4 yanlış / 2 doğru**. Sonuncu satır, #7, kuralın ilk **önceden**
 yapılmış sınaması: şartın düştüğünü yüklemeden önce yazdık.
 
-Son iki yükleme (#8 ve #9) bu tabloda **yok**, ve yokluğu kasıtlı: ikisi de üç
-şartı geçiyor, ama gerçekleşen hareketleri (−0,00024 ve +0,00002) gürültü
-tabanının altında kaldığı için "tuttu/tutmadı" diye puanlanacak çözünürlükte
-değiller. Bunun neden ayrı bir kapı olduğu aşağıda.
+Son dört yükleme (#8, #9, #10, #11) bu tabloda **yok**, ve yokluğu kasıtlı.
+İlk üçü üç şartı da geçiyor, ama gerçekleşen hareketleri (−0,00024, +0,00002 ve
+−0,00220) gürültü tabanının altında kaldığı için "tuttu/tutmadı" diye
+puanlanacak çözünürlükte değiller — **#10 dahil, ve #10 bizim en iyi skorumuz.**
+#11 ise üç şartın **üçünden de** düşüyor ve işareti zaten öngörülmemişti; işareti
+olmayan bir çağrı sınıflandırılmış bir çağrı değildir. Dördü de yükleme öncesinde
+"bu bir sınama değildir" diye kaydedildi ve sonuçları iyi geldi diye başarı
+hanesine yazılmadı. Bunun neden ayrı bir kapı olduğu aşağıda.
 
 ### Asıl hata bir sıralama hatasıydı
 
@@ -1391,17 +1414,37 @@ Açıkça yazıyoruz, çünkü her biri özel sıralama skoru için gerçek bir 
    bırakıyor.
 4. **Tahmin edilmiş değil gözlenmiş hava durumu** (§4). Kurallara uygun ve beyan
    edildi, ama 2026-03-31'de kurulmuş gerçek bir sistemde tahmin verisi olurdu.
-5. **Tur sayısı ölçüm değil, ölçüme dayalı bir dış değerleme.** Eğriler fold
-   ölçeğinde ölçüldü (§7b); tam eğitim ~2 kat satır görüyor. 2000 turu, 31
-   yaprakta liderlik tablosundaki en iyi referansın etkin kapasitesini
-   (`yaprak × tur`) korumak için seçtik — ve bu ufukta doğrulanmış değil.
+5. **Tur sayısını sonunda ölçtük; optimumu hâlâ bilmiyoruz.** 2000 başlangıçta
+   bir dış değerlemeydi: eğriler fold ölçeğinde ölçülmüştü (§7b) ve 2000, 31
+   yaprakta tablodaki en iyi referansın etkin kapasitesini (`yaprak × tur`)
+   koruyordu. Bu gerekçenin **iki ayağı da yıkıldı.** Birincisi, "tam eğitim ~2
+   kat satır görüyor, demek ki optimum yukarıda" akıl yürütmesi kayıtlı
+   `best_iter` değerleriyle çelişiyor — yaz fold'u 3939–4990'da, ondan *daha
+   çok* satırla eğitilen sonbahar fold'u 138–161'de duruyor. Ölçeği değil
+   **mevsimi** izliyor. İkincisi, 3000 turu tabloda denedik (#11) ve fark
+   **+0,00004** çıktı, yani **0,016σ** — oysa fold eğrisi aynı adım için kışta
+   +0,0252 (karışımsız; 0,7 karışımda +0,0148) vaat ediyordu.
+
+   Geriye kalan kısıt bu yüzden şekil değiştirdi ama kaybolmadı: **[2000, 3000]
+   bir parantez, bir optimum değil.** Skorun o aralıkta düz olduğunu biliyoruz;
+   1400'ün ya da 4500'ün ne yapacağını bilmiyoruz, ve bu konuda fikri olan tek
+   araç — fold eğrisi — bu eksende az önce **0,0016×'lık** bir aktarım oranı
+   sergiledi. Yani onu bir daha yön göstermek için kullanamayız. 2000
+   gönderiliyor çünkü kayıttaki en iyi skorun (#10) tarifi ve 3000'den 1,77 kat
+   ucuz — "daha iyi" olduğu için değil.
 6. **`agrilite` seçimi fold'lar arası oybirliği değil** (§7). Yaz fold'u lehine,
    kış fold'u aleyhine. Ufkun yaz olması gerekçemiz; mekanizmayı sınayabilen tek
    fold'un oyunu aldık.
 7. **Kaydettiğimiz beklentilerin BÜYÜKLÜĞÜ güvenilir değil — yalnızca işareti**
    (§7b, §7c). Üç şartı geçen üç yükleme, üç ayrı oranla aktarıldı: #6 **0,96×**,
    #8 **~16×**, #9'da ise oran hesaplanamıyor bile — −0,0017 bekleyip **+0,00002**
-   aldık. Aradaki farkı açıklayacak hipotezimiz vardı (*yanlılık düzeltmeleri
+   aldık. Dördüncü bir ölçüm bu yelpazeyi alttan da açtı: #11 (tur sayısı
+   2000 → 3000, üç şartın üçünden de düşüyor) fold eğrisinin karışımsız
+   **+0,0252**'sine karşılık tabloda **+0,00004** getirdi — **0,0016×**. Dört ölçülmüş aktarım
+   oranı **dört büyüklük mertebesine** yayılıyor. Büyüklüğün taşınmadığı
+   iddiasının kanıtı budur.
+
+   #6 ile #8 arasındaki farkı açıklayacak hipotezimiz vardı (*yanlılık düzeltmeleri
    büyüklüğünü taşır, düşük R²'de çözünürlük iyileştirmeleri taşımayabilir*) ve
    kendi iki sınamasını kendisi seçmişti: `--boundary` ile `--cold-seas 1,35`.
    Biri (c) şartından düştüğü için gönderilmedi (§7c), diğeri **0,008σ**'lık bir
@@ -1415,7 +1458,8 @@ Açıkça yazıyoruz, çünkü her biri özel sıralama skoru için gerçek bir 
    büyüklük tahmini olarak okunmamalı.** #6, #8 ve #9 genel tabloda toplam
    **0,00022 = 0,09σ** içinde — üçü aynı skor. Bir yükleme yalnızca eşleştirilmiş
    gürültünün 2σ'sını (genel tabloda 0,0025, %20'lik bir tabloda 0,0055) aşarsa
-   bir şey öğretir; son iki yüklememiz aşmadı ve bunu göndermeden önce yazdık.
+   bir şey öğretir; **son dört yüklememiz aşmadı** — en iyi skorumuz olan #10
+   dahil — ve dördünde de bunu göndermeden önce yazdık.
 
    **Ve bunu en sonunda doğrudan ölçtük.** `feature_fraction=0,7` uyumu gerçekten
    tohuma bağlı kılıyor, ama hiçbir gönderim bunu hesaba katmamıştı: fold
