@@ -201,11 +201,22 @@ değil — ve ufuk Nisan–Temmuz.
 
 Mevsim eşleşen tek fold'da 2000, zirvenin **2,5 kat altında** kalıyor
 (`best_iter = 4990`, üst sınır 5000, sabır 150 — yani eğri hiç dönmedi; yedi
-`agrilite` koşusunun beşi tam orada, kalan ikisi 4694 ve 3939). Aşağıdaki 3000 o yöne atılmış **temkinli
-bir adım**: mevsim kuralı yukarıyı gösteriyor, ama kış fold'unun cezası yazın
-kazancının 6,3 katı (karışımsız eğride 2000→3000 için kışta +0,0252, yazda
-−0,0040) ve ufkun ilk yarısı yaz değil geçiş mevsimi. **Bu yüzden işareti
-öngörülmüş bir test değil, işareti bilinmeyen bir ölçüm olarak kaydediliyor.**
+`agrilite` koşusunun beşi tam orada, kalan ikisi 4694 ve 3939).
+
+**Sonra bunu liderlik tablosunda ölçtük, ve tablo iki değeri ayırt edemedi.**
+Aynı tarif 3000 turla gönderildi (#11): **1,03996**, 2000 turun **1,03992**'sine
+karşı. Fark **+0,00004**, yani eşleştirilmiş gürültünün **0,016σ'sı** — kayıttaki
+en küçük hareket. Oysa fold eğrisi bu adım için kışta **+0,0252**, yazda
+**−0,0040** vaat ediyordu; gerçekleşen, kış kolunun **0,0016 katı**. Bu, jüri
+defteri §8'in 7. kısıtının en keskin doğrulaması: üç şartı geçmek işareti verir,
+**büyüklüğü vermez**.
+
+**Bu yüzden aşağıdaki sabit yine 2000.** Gerekçe artık kapasite muhasebesi değil,
+ölçüm: skor [2000, 3000] aralığında **düz** ve 2000, kayıttaki en iyi skorun
+(#10, 1,03992) tarifi — üstelik 1,77 kat daha ucuz. Mevsim tablosu yukarıda
+duruyor çünkü **doğru bir ölçüm**: satır sayısı gerekçesini haklı olarak yıktı.
+Değişen tek şey vardığı sonuç — "demek ki optimum daha yukarıda" değil, **"fold
+optimumu mevsimsel, ve tablo farkı zaten göremiyor."**
 """))
 
 cells.append(code(r"""
@@ -214,7 +225,7 @@ import train as T
 
 PARAMS = {**T.PARAMS, "learning_rate": 0.02, "num_leaves": 31,
           "min_data_in_leaf": 100, "feature_fraction": 0.7}
-ROUNDS = 3000       # mevsim eşleşen fold'un optimumuna doğru bir adım (bkz. yukarısı)
+ROUNDS = 2000       # ölçüldü: [2000, 3000] aralığı tabloda düz (#11, +0,00004)
 BLEND_ALPHA = 1.0   # karışım KAPALI -- gerekçe aşağıdaki hücrede
 FEATURES = "agrilite"   # tam tarımsal blok yerine dar hali; ölçüm jüri defteri §7
 COLD_PRIOR = 0.0    # geçmişi olmayan trafolarda modele verilen ağırlık (0 = tamamen önsel)
