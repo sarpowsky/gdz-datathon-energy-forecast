@@ -36,6 +36,26 @@ independently. The recipe's feature count did **not** change between #10 and
 reconstructing each upload's count would mean rebuilding each frame, but they
 should not be copied into the jury notebook's board table at conversion time.
 
+## Final result (competition closed)
+
+| board | RMSLE | rank |
+|---|---|---|
+| **private** | **1.03576** | **91 of 493 teams** |
+| public | 1.03996 | 98 |
+
+**Still unconfirmed: which upload produced the private score.** The public
+figure reported with the final standing is 1.03996, which is **#11**, not #10
+(1.03992). The nominated slate was {#10, #11}. So the private 1.03576 most
+likely comes from #11, the `ROUNDS = 3000` arm. The shipped `build_kaggle.py`
+was reverted to 2000 after #11 scored (see "Consequence for the shipped
+artefact" below). Add the per-upload private scores for #10 and #11 from the
+Kaggle Submissions page, then settle which recipe the repository calls final.
+
+The private score is 0.0042 better than the public one. A single score's
+sampling sd is 0.029–0.064 depending on the public share ("Leaderboard noise,
+measured" below), so a public/private gap this small is not evidence about the
+model.
+
 ## #6: the first transfer estimate that landed
 
 Predicted **−0.005 to −0.012** (§4a, discount applied); realised **−0.01080**.
