@@ -1,0 +1,5 @@
+# Only needed to open or execute the notebooks; the pipeline itself does not
+# import these. Install on top of requirements.txt.
+jupyterlab==4.6.3
+ipykernel==7.3.0
+nbconvert==7.17.1

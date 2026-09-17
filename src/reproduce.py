@@ -6,9 +6,12 @@ the same order, and both take their constants from src/recipe.py.
   .venv/bin/python src/check_leakage.py            # the gate the notebook runs first
   .venv/bin/python src/reproduce.py                # -> submissions/sub_final.csv
 
-The full fit takes ~35-45 min on 16 cores (5 seeds x 3000 rounds) and peaks at
-~7.6 GB while the training frame is built. Do not run another heavy job next
-to it.
+The full fit takes ~35-45 min on 16 cores (5 seeds x 3000 rounds). Plan for
+**~10 GB of free memory**: the training frame is ~4.4 GB, and both the stack
+that builds it and LightGBM's float64 copy of it hold roughly twice that for a
+moment. On a 16 GB machine with a browser and an editor open it gets
+OOM-killed, so close them or run it somewhere larger; Kaggle's kernels have
+30 GB. Do not run another heavy job next to it.
 
   --digest PATH    also write a fingerprint of the design matrices, taken
                    before training. analysis/run_nb.py writes the same one for
