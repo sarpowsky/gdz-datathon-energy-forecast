@@ -19,7 +19,7 @@ import zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SRC = ROOT / "src"
-INTERIM = ROOT / "data" / "interim"
+EXTERNAL = ROOT / "data" / "external"   # the weather panel the repo ships
 
 COMPETITION_SUBDIR = "input/competitions/grid-up-datathon"
 WEATHER_FILES = ("weather_daily.parquet", "weather_clim.parquet",
@@ -67,7 +67,7 @@ def _members(names, weather=True):
     mods = closure(names)
     files = [(SRC / f"{m}.py", f"gdz_src/{m}.py") for m in mods]
     if weather:
-        files += [(INTERIM / n, f"data/interim/{n}") for n in WEATHER_FILES]
+        files += [(EXTERNAL / n, f"data/interim/{n}") for n in WEATHER_FILES]
     return mods, files
 
 

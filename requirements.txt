@@ -1,0 +1,8 @@
+# Python 3.12. Only what the code imports, pinned to the versions the final
+# submission was reproduced with (src/reproduce.py). scipy comes in with
+# lightgbm.
+numpy==2.5.2
+pandas==3.0.5
+pyarrow==25.0.1
+lightgbm==4.7.0
+matplotlib==3.11.1

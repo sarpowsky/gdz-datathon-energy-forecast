@@ -45,7 +45,7 @@ import pandas as pd
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
 
 import geo
-from config import DATE, INTERIM, TEST_END, find_input
+from config import DATE, EXTERNAL, INTERIM, TEST_END, find_input
 
 ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
 
@@ -114,21 +114,32 @@ RENAME = {
 def _cache(name):
     """Where to read a cached panel from, and where build() would write one.
 
-    Local runs: data/interim/. On Kaggle INTERIM is /kaggle/working, which
-    starts empty -- so prefer a copy attached as a Dataset before falling back
-    to the writable path build() downloads into.
+    In order: a local rebuild in data/interim/, the copy the repository ships
+    in data/external/, then a Kaggle Dataset attached under /kaggle/input. On
+    Kaggle INTERIM is /kaggle/working, which starts empty, and EXTERNAL does
+    not exist. If none is found, the answer is the path build() downloads
+    into. build() only ever writes to data/interim/, never over the shipped
+    copy.
     """
     local = INTERIM / name
     if local.is_file():
         return local
+    shipped = EXTERNAL / name
+    if shipped.is_file():
+        return shipped
     attached = find_input(name)
     return attached if attached is not None else local
 
 
-DAILY_CACHE = _cache("weather_daily.parquet")
-CLIM_CACHE = _cache("weather_clim.parquet")
-AGRI_CACHE = _cache("weather_agri.parquet")
-AGRI_CLIM_CACHE = _cache("weather_agri_clim.parquet")
+def _resolve_caches():
+    global DAILY_CACHE, CLIM_CACHE, AGRI_CACHE, AGRI_CLIM_CACHE
+    DAILY_CACHE = _cache("weather_daily.parquet")
+    CLIM_CACHE = _cache("weather_clim.parquet")
+    AGRI_CACHE = _cache("weather_agri.parquet")
+    AGRI_CLIM_CACHE = _cache("weather_agri_clim.parquet")
+
+
+_resolve_caches()
 
 # Open-Meteo's free tier meters by call *weight* (locations x days x variables),
 # not by call count, so a few fat requests trip the limiter faster than many
@@ -416,7 +427,8 @@ def load(rebuild=False):
     if not DAILY_CACHE.exists() or not CLIM_CACHE.exists():
         raise FileNotFoundError(
             f"{DAILY_CACHE.name} / {CLIM_CACHE.name} missing.\n"
-            "  local : run `.venv/bin/python src/weather.py` once to download them.\n"
+            "  local : the repository ships them in data/external/; if they are gone,\n"
+            "          `.venv/bin/python src/weather.py` downloads them to data/interim/.\n"
             "  Kaggle: attach all four weather_*.parquet as a Dataset; find_input()\n"
             "          locates them by name, so the Dataset slug does not matter.\n"
             "          Do NOT build() on Kaggle -- 47 districts x 10y of climatology\n"
@@ -426,7 +438,7 @@ def load(rebuild=False):
     if not AGRI_CACHE.exists() or not AGRI_CLIM_CACHE.exists():
         raise FileNotFoundError(
             f"{AGRI_CACHE.name} / {AGRI_CLIM_CACHE.name} missing.\n"
-            "  local : run `.venv/bin/python src/weather.py` to download them.\n"
+            "  local : restore data/external/, or run `.venv/bin/python src/weather.py`.\n"
             "  Kaggle: attach them in the same Dataset as the thermal panels --\n"
             "          all four are required, see the note above."
         )
@@ -450,25 +462,26 @@ def build(force=False):
         print(f"Fetching daily weather {MODEL_START} -> {MODEL_END} "
               f"for {len(geo.DISTRICT_COORDS)} districts")
         d = fetch(MODEL_START, MODEL_END, DAILY_VARS, label="daily")
-        d.to_parquet(DAILY_CACHE, index=False)
-        print(f"  -> {DAILY_CACHE}  {d.shape}")
+        d.to_parquet(INTERIM / "weather_daily.parquet", index=False)
+        print(f"  -> {INTERIM / 'weather_daily.parquet'}  {d.shape}")
     if force or not CLIM_CACHE.exists():
         print(f"Fetching climatology {CLIM_START} -> {CLIM_END}")
         c = fetch(CLIM_START, CLIM_END, CLIM_VARS, label="clim")
         norm = build_climatology(c)
-        norm.to_parquet(CLIM_CACHE, index=False)
-        print(f"  -> {CLIM_CACHE}  {norm.shape}")
+        norm.to_parquet(INTERIM / "weather_clim.parquet", index=False)
+        print(f"  -> {INTERIM / 'weather_clim.parquet'}  {norm.shape}")
     if force or not AGRI_CACHE.exists():
         print(f"Fetching agronomic daily {MODEL_START} -> {MODEL_END}")
         a = fetch(MODEL_START, MODEL_END, AGRI_VARS, label="agri")
-        a.to_parquet(AGRI_CACHE, index=False)
-        print(f"  -> {AGRI_CACHE}  {a.shape}")
+        a.to_parquet(INTERIM / "weather_agri.parquet", index=False)
+        print(f"  -> {INTERIM / 'weather_agri.parquet'}  {a.shape}")
     if force or not AGRI_CLIM_CACHE.exists():
         print(f"Fetching agronomic climatology {CLIM_START} -> {CLIM_END}")
         ac = fetch(CLIM_START, CLIM_END, ACLIM_VARS, label="aclim")
         anorm = build_agri_climatology(ac)
-        anorm.to_parquet(AGRI_CLIM_CACHE, index=False)
-        print(f"  -> {AGRI_CLIM_CACHE}  {anorm.shape}")
+        anorm.to_parquet(INTERIM / "weather_agri_clim.parquet", index=False)
+        print(f"  -> {INTERIM / 'weather_agri_clim.parquet'}  {anorm.shape}")
+    _resolve_caches()
     return load(rebuild=True)
 
 

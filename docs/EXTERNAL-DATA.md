@@ -253,10 +253,14 @@ flag.
 
 ```bash
 .venv/bin/python src/data.py        # rebuild parquet cache (REQUIRED, see §7)
-.venv/bin/python src/weather.py     # ~7 min, downloads and caches the panel
+.venv/bin/python src/weather.py     # loads the shipped panel; --force re-downloads (~7 min)
 .venv/bin/python src/calendar_tr.py # prints the Kurban 2026 block for review
 .venv/bin/python src/check_leakage.py
 ```
+
+The panel ships in `data/external/` (CC BY 4.0, see its README), so a fresh
+clone needs no download. `weather.py --force` rebuilds it into `data/interim/`,
+which `weather.load()` then prefers; the shipped copy is never overwritten.
 
 `weather.py` checkpoints every chunk to `data/interim/_wx_parts/`, so a
 rate-limit failure costs only the remaining chunks — just rerun it. Open-Meteo

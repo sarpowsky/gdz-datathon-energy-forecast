@@ -76,6 +76,11 @@ _COMP = _competition_dir() if ON_KAGGLE else None
 
 RAW = _COMP if _COMP is not None else ROOT / "data" / "raw"
 
+# Outside data shipped WITH the repository (read-only): the Open-Meteo weather
+# panel, CC BY 4.0 -- see data/external/README.md. Off-repo on Kaggle this path
+# does not exist and weather.py falls through to the attached Dataset.
+EXTERNAL = ROOT / "data" / "external"
+
 # /kaggle/input is read-only. Everything we generate goes to /kaggle/working.
 _WRITE_ROOT = (KAGGLE_ROOT / "working") if ON_KAGGLE else ROOT
 INTERIM = _WRITE_ROOT / "data" / "interim"

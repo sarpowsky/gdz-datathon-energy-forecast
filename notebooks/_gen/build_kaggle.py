@@ -5,7 +5,7 @@ import json, pathlib, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from _common import VERIFY, code, install_source, md
 
-NEEDS = ["train", "check_leakage", "check_submission", "season_check",
+NEEDS = ["train", "recipe", "check_leakage", "check_submission", "season_check",
          "features", "samples", "data", "weather"]
 
 cells = []
@@ -37,8 +37,8 @@ bulur, sabit yol kullanmaz.
 **Hava durumu Dataset'i nasıl oluşturulur** (bir kez): Kaggle → Datasets → New
 Dataset → şu dört dosyayı yükle ve `gdz-weather-panel` adını ver:
 `weather_daily.parquet`, `weather_clim.parquet`, `weather_agri.parquet`,
-`weather_agri_clim.parquet` — hepsi yerelde `data/interim/` altında,
-`.venv/bin/python src/weather.py` ile üretiliyor.
+`weather_agri_clim.parquet` — hepsi depoda `data/external/` altında (CC BY
+4.0); `.venv/bin/python src/weather.py` onları Open-Meteo'dan yeniden üretir.
 
 **Dış veri kullanılmaktadır** (Open-Meteo ERA5 hava durumu + Türkiye resmî tatil
 takvimi) ve jüri defterinin kaynakça bölümünde beyan edilmiştir.
@@ -81,9 +81,9 @@ assert C.TRAIN_CSV.is_file(), f"train.csv yok: {C.TRAIN_CSV}"
 cells.append(md(r"""
 ### Hava durumu paneli
 
-`W.load()` dört parquet dosyasını sırayla arar: yerel `data/interim/`, sonra
-`/kaggle/input` altındaki Dataset'ler (`config.find_input()`, sabit yol yok).
-Kaggle'da bunlar **gdz-weather-panel** Dataset'inden gelir.
+`W.load()` dört parquet dosyasını sırayla arar: yerel `data/interim/`,
+depodaki `data/external/`, sonra `/kaggle/input` altındaki Dataset'ler
+(`config.find_input()`, sabit yol yok). Kaggle'da bunlar **gdz-weather-panel** Dataset'inden gelir.
 
 **Burada indirmeye çalışılmaz, bilerek.** Open-Meteo'nun ücretsiz kotası
 istek *sayısına* değil ağırlığına (konum × gün × değişken) bakar; 47 ilçe için
@@ -106,7 +106,7 @@ except FileNotFoundError as e:
         "Dataset yoksa bir kez oluştur: Kaggle -> Datasets -> New Dataset ->\n"
         "  weather_daily.parquet, weather_clim.parquet,\n"
         "  weather_agri.parquet, weather_agri_clim.parquet\n"
-        "  (yerelde data/interim/ altında; `.venv/bin/python src/weather.py` üretir)\n\n"
+        "  (depoda data/external/ altında; `.venv/bin/python src/weather.py` üretir)\n\n"
         "Buradan indirme YOK: Open-Meteo ücretsiz kotası 47 ilçe × 10 yıllık iklim\n"
         "normalini kaldırmıyor (HTTP 429), ve her Save & Run All boş bir\n"
         "/kaggle/working ile başladığı için indirme her koşuda tekrarlanırdı."
@@ -211,9 +211,9 @@ en küçük hareket. Oysa fold eğrisi bu adım için kışta **+0,0252**, yazda
 defteri §8'in 7. kısıtının en keskin doğrulaması: üç şartı geçmek işareti verir,
 **büyüklüğü vermez**.
 
-**Aşağıdaki sabit 3000, çünkü final sonuç bu koldan geldi.** Özel tablodaki
-skor (**1,03576**, 493 takım arasında 91.) #11'e ait. #11'in ardından sabit bir
-süre 2000'e alınmıştı: skor [2000, 3000] aralığında **düz** görünüyordu ve 2000,
+**Aşağıdaki sabit (`src/recipe.py`) 3000, çünkü final sonuç bu koldan
+geldi.** Özel tablodaki skor (**1,03576**, 493 takım arasında 91.) #11'e ait.
+#11'in ardından sabit bir süre 2000'e alınmıştı: skor [2000, 3000] aralığında **düz** görünüyordu ve 2000,
 genel tablodaki en iyi skorun (#10, 1,03992) tarifiydi, üstelik 1,77 kat daha
 ucuz. Depo "final" derken sonucu gerçekten üreten tarifi kastediyor. Bu, 3000'in
 **daha iyi** olduğu anlamına gelmiyor: #10'un özel skoru kayıtlı değil ve genel
@@ -225,51 +225,39 @@ zaten göremiyor."**
 
 cells.append(code(r"""
 import lightgbm as lgb
+import recipe as R
 import train as T
 
-PARAMS = {**T.PARAMS, "learning_rate": 0.02, "num_leaves": 31,
-          "min_data_in_leaf": 100, "feature_fraction": 0.7}
-ROUNDS = 3000       # final: özel tablo skoru bu koldan (#11); [2000, 3000] genel tabloda düz
-BLEND_ALPHA = 1.0   # karışım KAPALI -- gerekçe aşağıdaki hücrede
-FEATURES = "agrilite"   # tam tarımsal blok yerine dar hali; ölçüm jüri defteri §7
-COLD_PRIOR = 0.0    # geçmişi olmayan trafolarda modele verilen ağırlık (0 = tamamen önsel)
-COLD_SEAS = 1.0     # o önselde mevsim şeklinin ağırlığı -- 0 YAPMAYIN, aşağıya bakın
-                    # 1,35'e çıkarmak denendi ve ELENDİ: (c) şartı düşüyor, 3d'ye bak
-BOUNDARY = False    # kısmi okuma düzeltmesi. ÖLÇÜLDÜ (ledger #9): -0,0017 bekledik,
-                    # +0,00002 aldık. True yapmak #9'u (1,04214) birebir üretir.
-                    # Gerekçe 3d.
+# Final tarif tek kaynakta: src/recipe.py. `src/reproduce.py` aynı sabitleri
+# oradan okur. Değer değiştirmek için recipe.py'yi düzenleyip bu defteri
+# `notebooks/_gen/build_kaggle.py` ile yeniden üretin. Aşağıdaki adlar yalnızca
+# okunabilirlik için; gerekçeler bu defterin 3b–3f bölümlerinde.
+ROUNDS = R.ROUNDS           # 3000: özel tablo skoru bu koldan (#11); [2000, 3000] genel tabloda düz
+SEEDS = R.SEEDS             # beş tohumun log-uzayı ortalaması (ledger §k), aşağıdaki hücre
+FEATURES = R.FEATURES       # "agrilite": tam tarımsal blok yerine dar hali; jüri defteri §7
+BLEND_ALPHA = R.BLEND_ALPHA # 1,0 = karışım KAPALI -- gerekçe aşağıdaki hücrede
+COLD_PRIOR = R.COLD_PRIOR   # geçmişi olmayan trafolarda modele verilen ağırlık (0 = tamamen önsel)
+COLD_SEAS = R.COLD_SEAS     # o önselde mevsim şeklinin ağırlığı -- 0 YAPMAYIN (3b);
+                            # 1,35'e çıkarmak denendi ve ELENDİ: (c) şartı düşüyor
+BOUNDARY = R.BOUNDARY       # kısmi okuma düzeltmesi, KAPALI. Ölçüldü (ledger #9): -0,0017
+                            # bekledik, +0,00002 aldık. True, #9'u (1,04214) birebir üretir (3d)
+DROP_COLD_TRAIN = R.DROP_COLD_TRAIN   # KAPALI. True, #7'yi üretir: 1,04236 -> 1,05094,
+                                      # yani İŞARET YANLIŞTI (3e)
 
-# TOHUM ORTALAMASI (ledger §k). `feature_fraction=0,7` ve `bagging_fraction=0,8`
-# uyumu gerçekten tohuma bağlı kılıyor: aynı tarifi farklı tohumlarla koşan iki
-# gönderim SICAK satırlarda 0,0991 log birimi (RMS) farkla ayrılıyor. Beş tohumla
-# ÖLÇTÜK -- satır başına tohumlar arası sd, sıcak satırlarda sigma = 0,0701;
-# soğuk satırlarda tam olarak 0, çünkü onlar önsele yönlendiriliyor ve modele
-# hiç uğramıyor. k tohumun ortalaması sıcak kare hatadan sigma^2*(1-1/k)
-# siliyor. Tek satırlık liste = eski tek-tohumlu davranış.
-SEEDS = [42, 7, 1337, 2024, 99]
-
-# GERİ ALINDI (ledger #7): soğuk satırları eğitimden çıkarmak liderlik
-# tablosunda 1,04236 -> 1,05094 yaptı, yani İŞARET YANLIŞTI. Fold'lar soğuk
-# payında monoton bir kazanç gösteriyordu ama gerçek kesim (%14,0) üç fold'un
-# da ötesindeydi ve ilişki orada tersine dönüyor. Ölüm sonrası inceleme 3e'de.
-DROP_COLD_TRAIN = False
-
-# 2026-08-28: hiyerarşik önsel yalnızca kesimde HÂLÂ ÖLÇÜM GÖNDEREN trafolar
-# üzerinden kurulur (ledger #6, en iyi skor). Gerekçe ve ölçüm 3c'de.
-F.PRIOR_ACTIVE_DAYS = 91
-
-# BU YÜKLEMENİN TEK DEĞİŞİKLİĞİ (3f). İkisi de yalnızca `g_nested_active`
-# sütununu değiştirir; o sütun `features.DROP` içinde olduğu için model onu
-# görmez, sıcak satırlar #6 ile bit düzeyinde aynı kalır ve tur sayısı
-# kalibrasyonu bozulmaz. Modelden bağımsız ölçüm, beş kesimin BEŞİNDE kazanıyor.
-F.PRIOR_ACTIVE_ORDINAL_GUC = True
-F.PRIOR_ACTIVE_EXTRA_LAYERS = [(("tanim_len",), 40.0)]
+# Hiyerarşik önsel yalnızca kesimde HÂLÂ ÖLÇÜM GÖNDEREN trafolar üzerinden
+# kurulur (PRIOR_ACTIVE_DAYS = 91, ledger #6), `guc` sıralı bir eksen olarak
+# girer ve `tanim_p6`'nın üstüne bir `tanim_len` katmanı eklenir (ledger #8).
+# Üçü de yalnızca `g_nested_active` sütununu değiştirir; o sütun
+# `features.DROP` içinde olduğu için model onu görmez (3c, 3f).
+R.configure(F)
+print(f"tarif: {ROUNDS} tur × {len(SEEDS)} tohum, öznitelik={FEATURES}, "
+      f"parametre={R.PARAMS}")
 
 cut = pd.Timestamp(C.TRAIN_END)
-cuts = rolling_cutoffs(tr.tarih.min() + pd.Timedelta(days=120),
-                       cut - pd.Timedelta(days=1), 30)
+cuts = rolling_cutoffs(tr.tarih.min() + pd.Timedelta(days=R.MIN_HIST_DAYS),
+                       cut - pd.Timedelta(days=1), R.CUTOFF_STEP)
 Xtr = build_training_frame(tr, cuts, horizon=C.HORIZON_DAYS,
-                           max_target_date=cut, min_hist_days=120)
+                           max_target_date=cut, min_hist_days=R.MIN_HIST_DAYS)
 
 # Ledger #7'de denendi ve geri alındı; anahtar burada duruyor (3e).
 Xtr = T.drop_cold_training_rows(Xtr, DROP_COLD_TRAIN)
@@ -284,6 +272,14 @@ print(f"eğitim {len(Xtr):,} satır | test {len(Xte):,} satır | {len(cols)} öz
 cells.append(code(r"""
 ytr = np.log1p(Xtr[C.TARGET])          # log1p üzerinde L2 == ham ölçekte RMSLE
 
+# TOHUM ORTALAMASI (ledger §k). `feature_fraction=0,7` ve `bagging_fraction=0,8`
+# uyumu gerçekten tohuma bağlı kılıyor: aynı tarifi farklı tohumlarla koşan iki
+# gönderim SICAK satırlarda 0,0991 log birimi (RMS) farkla ayrılıyor. Beş tohumla
+# ÖLÇTÜK -- satır başına tohumlar arası sd, sıcak satırlarda sigma = 0,0701;
+# soğuk satırlarda tam olarak 0, çünkü onlar önsele yönlendiriliyor ve modele
+# hiç uğramıyor. k tohumun ortalaması sıcak kare hatadan sigma^2*(1-1/k)
+# siliyor. Tek elemanlı SEEDS = eski tek-tohumlu davranış.
+#
 # Binleme (Dataset kurulumu) tohumdan bağımsız ve bir fit'ten pahalı, o yüzden
 # BİR KEZ kurulup k tohumda yeniden kullanılıyor -- k=5 için ~4 kat bin işi
 # tasarrufu ve tepe bellek tek fit'inkiyle aynı kalıyor.
@@ -297,8 +293,7 @@ for _s in SEEDS:
     # ölçtüğümüz düzenekten (her tohum için ayrı süreç, dolayısıyla ayrı
     # binleme) bir tık DAR. Yani beklenen kazanç −0,0015'in biraz ALTINDA
     # kalır; iddia bu yönde muhafazakâr.
-    _p = {**PARAMS, "bagging_seed": _s, "feature_fraction_seed": _s,
-          "extra_seed": _s}
+    _p = R.lgb_params(T.PARAMS, _s)
     _m = T.fit(None, None, cols=cols, rounds=ROUNDS, params=_p, dtrain=dtr)
     seed_preds.append(_m.predict(Xte[cols]))
     print(f"  tohum {_s}: ortalama tahmin {np.expm1(seed_preds[-1]).clip(0).mean():.1f}")

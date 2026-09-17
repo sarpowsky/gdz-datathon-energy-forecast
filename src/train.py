@@ -1,9 +1,20 @@
 """Train LightGBM on the cutoff-frozen feature set and report all metrics.
 
+This is the EXPERIMENT harness. Its defaults are where the experiments
+started, not the final recipe: the final submission is src/reproduce.py,
+configured by src/recipe.py.
+
 Usage:
   python src/train.py                 # run every validation fold
-  python src/train.py --fold apr_jul_2025
+  python src/train.py --fold dec_mar_2026
   python src/train.py --full          # fit on all data, write a submission
+
+The closest --fold run to the final recipe (one seed, fixed rounds):
+  python src/train.py --fold dec_mar_2026 --features agrilite --rounds 3000 \
+      --cold-prior 0.0 --early-stop none \
+      --params '{"learning_rate":0.02,"num_leaves":31,"min_data_in_leaf":100,"feature_fraction":0.7}'
+The active-fleet prior refinements (recipe.configure) are not exposed as
+flags, so its cold rows differ from the final recipe's.
 """
 import argparse
 import json
@@ -522,8 +533,11 @@ def run_full(args):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--fold", default=None)
-    ap.add_argument("--full", action="store_true")
-    ap.add_argument("--rounds", type=int, default=3000)
+    ap.add_argument("--full", action="store_true",
+                    help="fit on all history and write a submission with THESE "
+                         "flags; the final submission is src/reproduce.py")
+    ap.add_argument("--rounds", type=int, default=3000,
+                    help="boosting rounds; the upper bound when early stopping")
     ap.add_argument("--train-window", type=int, default=365)
     ap.add_argument("--cutoff-step", type=int, default=30)
     ap.add_argument("--horizon", type=int, default=122)
