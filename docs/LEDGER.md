@@ -26,7 +26,7 @@ One row per Kaggle notebook run. Record it at upload time, not later.
 | 8 | 2026-08-30 | #6 + ordinal `guc` + `tanim_len` in `g_nested_active` | 152 | **1.04212** |
 | 9 | 2026-08-31 | #8 + `BOUNDARY = True` (partial-read shift on 4,764 rows) | 152 | 1.04214 |
 | 10 | 2026-08-31 | #8 + **5-seed log-space average** (§k) | 152 | **1.03992** |
-| 11 | 2026-09-01 | #10 + `ROUNDS` 2000 → 3000 | 165† | *pending* |
+| 11 | 2026-09-01 | #10 + `ROUNDS` 2000 → 3000 | 165† | 1.03996 |
 
 † **The `feats` column is stale from #5 onward and 165 is the measured value.**
 `len(cols)` — the list actually handed to LightGBM at
@@ -191,6 +191,92 @@ space and exponentiating must land below the mean of the raw means, and it does.
 
 Fit cost scales 1.77× for 1.5× the rounds, so a `ROUNDS = 4500` arm would be
 roughly 70 min of local validation and proportionally more Kaggle kernel time.
+
+### #11 landed at 1.03996, and NEITHER pre-registered branch fires
+
+**Realised +0.00004 against #10.** That is **0.016σ** of paired noise at a 100%
+public board and 0.007σ at 20% — the smallest move on record by a factor of six,
+and the only one that rounds to nothing at every public share in the bracket.
+
+The pre-registration withheld the *sign* and it was right to: the sign is still
+unknown, because the board cannot resolve it. What the pre-registration got
+wrong is the part it did claim.
+
+**The magnitude prediction failed, and it failed in the framework's own known
+failure mode.** `|Δ| ≳ 0.005` came from the unblended fold curve — winter
++0.0252, summer −0.0040 — and the realised board move is **125× below the
+floor** that curve implied. Transfer ratio against the winter arm: **0.0016×**.
+Against summer: 0.01×. This is a fold-score delta's magnitude being trusted,
+which is exactly the clause-(a) evidence §8 constraint 7 already prices as
+untransferable. The error is not that the number was wrong; it is that a floor
+was offered at all, having written two sections earlier that no floor can be.
+
+So #11 is **not** a ninth classified call — that was fixed in advance and holds
+— but it *is* the sharpest retrodictive confirmation of constraint 7 on record.
+The four measured transfer ratios now read:
+
+| upload | fold said | board said | ratio |
+|---|---|---|---|
+| #6 | −0.0264 | −0.01080 | **0.96×** |
+| #8 | ≈ −0.000015 | −0.00024 | **~16×** |
+| #9 | −0.0017 | +0.00002 | uncomputable (sign flip) |
+| **#11** | **+0.0252 (winter) / −0.0040 (summer)** | **+0.00004** | **0.0016×** |
+
+**Four orders of magnitude.** Constraint 7 said clause-passing buys the sign and
+not the size; #11 shows the size is not merely imprecise but unbounded in both
+directions, and it shows it on a change that fold evidence called the largest in
+the queue.
+
+### The branch that was missing from the pre-registration
+
+"What each outcome licenses" enumerated **improves** and **worsens**. The
+realised outcome was **neither** — it was *unreadable*, and no branch had been
+written for it. That is a real gap, because gate 2 had been applied only to
+candidate *selection* (is the expected effect large enough to read?) and the
+expected effect was itself a fold delta. A candidate can clear gate 2 on paper
+and return an unreadable result whenever the estimate feeding gate 2 comes from
+clause-(a) evidence. **Gate 2 inherits the trustworthiness of whatever estimate
+it is fed.** Write three branches next time.
+
+Consequences, since neither written branch may be applied:
+
+- **`ROUNDS = 4500` does not become the natural follow-up.** Its licence was
+  "score improves"; the score did not improve.
+- **`ROUNDS = 1400` does not reopen.** Its licence was "score worsens"; the
+  score did not worsen either. Both capacity arms are closed, and not for lack
+  of quota — the board has now demonstrated it cannot resolve this axis.
+- **What IS settled, and it is worth having:** the score is **flat over
+  [2000, 3000] at the real cutoff**, a 1.5× change in effective capacity
+  (`leaves × rounds` 62,000 → 93,000). Compare #1→#2, a 0.33× capacity change
+  that moved the board 0.0235. Capacity is not globally flat; it is flat *here*.
+  §8 constraint 5's "unvalidated at this horizon" is retired — the round count
+  is now bracketed by measurement rather than extrapolated from fold scale.
+
+### The nomination, and the second slot resolves itself
+
+**Slot 1 stays #10** (1.03992), unchanged and for the unchanged reason: its
+superiority over #8 rests on a variance reduction whose sign is guaranteed by
+construction, not on reading a 1.76σ delta. It is also now the **cheaper** of
+the two best recipes — 1.77× less kernel time than #11 for a score 0.00004
+better.
+
+**Slot 2 is #11.** The trap recorded after #10 was that a {#10, #8} slate spends
+the second slot on a strictly dominated option, and that the slot should hold a
+genuinely *different* recipe. #11 is exactly that: same features, same seeds,
+50% more capacity, and it scored within 0.016σ. A slate of {#10, #11} is two
+recipes that differ in a real hyperparameter and are indistinguishable on the
+public rows — which is the correct hedge when the private rows are a different
+sample.
+
+### Consequence for the shipped artefact
+
+`build_kaggle.py` is reverted to `ROUNDS = 2000`, so the scoring notebook once
+again generates #10's recipe — the nominated one, and the one the jury notebook
+describes. The season/`best_iter` measurement that motivated #11 is **kept** in
+the narrative: it is a true measurement and it correctly demolished the
+row-count rationale. Only its conclusion changes, from "so the optimum is
+higher" to "so the fold optimum is seasonal, and the board cannot see the
+difference either way."
 
 ## Provenance warning
 
