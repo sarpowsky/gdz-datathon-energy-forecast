@@ -33,6 +33,9 @@ docs/*
 # the same failure the ledger comment above describes, on the one artifact with
 # an external deadline.
 !docs/açılış-sunumu.md
+# ...and figures the README embeds. `docs/*` only matches direct children, so
+# letting the directory through is enough.
+!docs/img/
 CLAUDE.md
 NEXT-STEPS.md
 
