@@ -14,19 +14,19 @@ session you write a row into it.**
 
 One row per Kaggle notebook run. Record it at upload time, not later.
 
-| # | date | recipe (delta from the previous best) | feats | RMSLE |
-|---|---|---|---|---|
-| 1 | 2026-08-25 | 63 leaves, 1200 rounds, no blend, `noagri` | 145 | 1.06963 |
-| 2 | 2026-08-26 | 31 leaves, 800 rounds, blend α=0.7 | 152 | 1.09317 |
-| 3 | 2026-08-26 | 31 leaves, 2000 rounds, no blend, `noagri` | 152 | 1.06782 |
-| 4 | 2026-08-27 | #3 + the **full** agronomic block (`--features all`) | ~179 | 1.06807 |
-| 5 | 2026-08-27 | #3 + `agrilite` + nested prior + `COLD_PRIOR=0.0` | 152 | 1.05316 |
-| 6 | 2026-08-28 | #5 + `PRIOR_ACTIVE_DAYS = 91` (prior fitted on the active fleet) | 152 | **1.04236** |
-| 7 | 2026-08-29 | #6 + `DROP_COLD_TRAIN` (cold rows out of the training frame) | 152 | 1.05094 |
-| 8 | 2026-08-30 | #6 + ordinal `guc` + `tanim_len` in `g_nested_active` | 152 | **1.04212** |
-| 9 | 2026-08-31 | #8 + `BOUNDARY = True` (partial-read shift on 4,764 rows) | 152 | 1.04214 |
-| 10 | 2026-08-31 | #8 + **5-seed log-space average** (§k) | 152 | **1.03992** |
-| 11 | 2026-09-01 | #10 + `ROUNDS` 2000 → 3000 | 165† | 1.03996 |
+| # | date | recipe (delta from the previous best) | feats | RMSLE (public) | private |
+|---|---|---|---|---|---|
+| 1 | 2026-08-25 | 63 leaves, 1200 rounds, no blend, `noagri` | 145 | 1.06963 | – |
+| 2 | 2026-08-26 | 31 leaves, 800 rounds, blend α=0.7 | 152 | 1.09317 | – |
+| 3 | 2026-08-26 | 31 leaves, 2000 rounds, no blend, `noagri` | 152 | 1.06782 | – |
+| 4 | 2026-08-27 | #3 + the **full** agronomic block (`--features all`) | ~179 | 1.06807 | – |
+| 5 | 2026-08-27 | #3 + `agrilite` + nested prior + `COLD_PRIOR=0.0` | 152 | 1.05316 | – |
+| 6 | 2026-08-28 | #5 + `PRIOR_ACTIVE_DAYS = 91` (prior fitted on the active fleet) | 152 | **1.04236** | – |
+| 7 | 2026-08-29 | #6 + `DROP_COLD_TRAIN` (cold rows out of the training frame) | 152 | 1.05094 | – |
+| 8 | 2026-08-30 | #6 + ordinal `guc` + `tanim_len` in `g_nested_active` | 152 | **1.04212** | – |
+| 9 | 2026-08-31 | #8 + `BOUNDARY = True` (partial-read shift on 4,764 rows) | 152 | 1.04214 | – |
+| 10 | 2026-08-31 | #8 + **5-seed log-space average** (§k) | 152 | **1.03992** | – |
+| 11 | 2026-09-01 | #10 + `ROUNDS` 2000 → 3000 | 165† | 1.03996 | **1.03576** |
 
 † **The `feats` column is stale from #5 onward and 165 is the measured value.**
 `len(cols)` — the list actually handed to LightGBM at
@@ -43,13 +43,19 @@ should not be copied into the jury notebook's board table at conversion time.
 | **private** | **1.03576** | **91 of 493 teams** |
 | public | 1.03996 | 98 |
 
-**Still unconfirmed: which upload produced the private score.** The public
-figure reported with the final standing is 1.03996, which is **#11**, not #10
-(1.03992). The nominated slate was {#10, #11}. So the private 1.03576 most
-likely comes from #11, the `ROUNDS = 3000` arm. The shipped `build_kaggle.py`
-was reverted to 2000 after #11 scored (see "Consequence for the shipped
-artefact" below). Add the per-upload private scores for #10 and #11 from the
-Kaggle Submissions page, then settle which recipe the repository calls final.
+**The private score came from #11**, the `ROUNDS = 3000` arm. This was
+confirmed on the Kaggle Submissions page after the competition closed. The
+public figure reported with the final standing, 1.03996, is also #11's. The
+nominated slate was {#10, #11}. #10's private score was not recorded; the `–`
+cells in the table mean *not recorded*, not *not scored*.
+
+**Consequence for the repository: the final recipe is #11.** That is #10's
+recipe with `ROUNDS = 3000`, and the Kaggle notebook ships it. This reverses the
+post-#11 revert to 2000 described in "Consequence for the shipped artefact"
+below. The revert was right on what was known at the time: the two arms
+could not be told apart on the public board, and 2000 trains 1.77× faster.
+The private board says which arm produced the result. It does not say which
+arm is better, because #10's private score is missing.
 
 The private score is 0.0042 better than the public one. A single score's
 sampling sd is 0.029–0.064 depending on the public share ("Leaderboard noise,
@@ -289,6 +295,10 @@ public rows — which is the correct hedge when the private rows are a different
 sample.
 
 ### Consequence for the shipped artefact
+
+*Superseded after the competition closed: the private score came from #11,
+so the final recipe is back at `ROUNDS = 3000` (see "Final result" at the top).
+The paragraph below is the decision as it was taken on 2026-09-01.*
 
 `build_kaggle.py` is reverted to `ROUNDS = 2000`, so the scoring notebook once
 again generates #10's recipe — the nominated one, and the one the jury notebook

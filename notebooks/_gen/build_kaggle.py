@@ -211,12 +211,16 @@ en küçük hareket. Oysa fold eğrisi bu adım için kışta **+0,0252**, yazda
 defteri §8'in 7. kısıtının en keskin doğrulaması: üç şartı geçmek işareti verir,
 **büyüklüğü vermez**.
 
-**Bu yüzden aşağıdaki sabit yine 2000.** Gerekçe artık kapasite muhasebesi değil,
-ölçüm: skor [2000, 3000] aralığında **düz** ve 2000, kayıttaki en iyi skorun
-(#10, 1,03992) tarifi — üstelik 1,77 kat daha ucuz. Mevsim tablosu yukarıda
-duruyor çünkü **doğru bir ölçüm**: satır sayısı gerekçesini haklı olarak yıktı.
-Değişen tek şey vardığı sonuç — "demek ki optimum daha yukarıda" değil, **"fold
-optimumu mevsimsel, ve tablo farkı zaten göremiyor."**
+**Aşağıdaki sabit 3000, çünkü final sonuç bu koldan geldi.** Özel tablodaki
+skor (**1,03576**, 493 takım arasında 91.) #11'e ait. #11'in ardından sabit bir
+süre 2000'e alınmıştı: skor [2000, 3000] aralığında **düz** görünüyordu ve 2000,
+genel tablodaki en iyi skorun (#10, 1,03992) tarifiydi, üstelik 1,77 kat daha
+ucuz. Depo "final" derken sonucu gerçekten üreten tarifi kastediyor. Bu, 3000'in
+**daha iyi** olduğu anlamına gelmiyor: #10'un özel skoru kayıtlı değil ve genel
+tablo iki kolu ayıramadı. Mevsim tablosu yukarıda duruyor çünkü **doğru bir
+ölçüm**: satır sayısı gerekçesini haklı olarak yıktı. Ondan çıkan sonuç "demek
+ki optimum daha yukarıda" değil, **"fold optimumu mevsimsel, ve tablo farkı
+zaten göremiyor."**
 """))
 
 cells.append(code(r"""
@@ -225,7 +229,7 @@ import train as T
 
 PARAMS = {**T.PARAMS, "learning_rate": 0.02, "num_leaves": 31,
           "min_data_in_leaf": 100, "feature_fraction": 0.7}
-ROUNDS = 2000       # ölçüldü: [2000, 3000] aralığı tabloda düz (#11, +0,00004)
+ROUNDS = 3000       # final: özel tablo skoru bu koldan (#11); [2000, 3000] genel tabloda düz
 BLEND_ALPHA = 1.0   # karışım KAPALI -- gerekçe aşağıdaki hücrede
 FEATURES = "agrilite"   # tam tarımsal blok yerine dar hali; ölçüm jüri defteri §7
 COLD_PRIOR = 0.0    # geçmişi olmayan trafolarda modele verilen ağırlık (0 = tamamen önsel)

@@ -20,6 +20,9 @@ Her trafo (`tanim`) için günlük elektrik tüketimini (`tuketim`)
 **2026-04-01 → 2026-07-31** aralığında — 122 gün — 2026-03-31'e kadar olan
 geçmişe bakarak tahmin ediyoruz. Metrik: **RMSLE**.
 
+**Sonuç:** özel tabloda **1,03576**, 493 takım arasında **91.** (genel tabloda
+1,03996, 98.). Bu skor #11'den geldi: beş tohumun ortalaması, 3000 tur (§7b).
+
 ---
 
 ### Çözümü şekillendiren altı karar
@@ -1094,6 +1097,9 @@ itibaren her biri için **skor gelmeden önce** bir tahmin kaydedildi.
 | 10 | #8 + **beş tohumun log-uzayı ortalaması** | **1,03992** |
 | 11 | #10 + tur sayısı 2000 → 3000 | 1,03996 |
 
+Tablodaki skorlar **genel** tablonun. Yarışma kapandığında özel tabloda
+**1,03576** (493 takım arasında 91.) aldık ve bu skor #11'den geldi.
+
 **Yaprak sayısı ile tur sayısı tek bir düğme** (#1→#2→#3). Etkin kapasite ≈
 `num_leaves × tur`: #1 = 75.600, #2 = 24.800 (0,33 katı), #3 = 62.000. #2'de
 ikisini birden kısmak çöküşü yarattı.
@@ -1105,8 +1111,9 @@ gürültünün **0,016σ'sı**, kayıttaki en küçük hareket. Karşılaştır�
 0,33 katlık kapasite düşüşü tabloyu 0,0235 oynatmıştı. Yani kapasite yüzeyi
 genelde düz değil, **[2000, 3000] aralığında düz** — bir optimumun yakınında
 beklenen şey, ama fold eğrisinin aynı adım için vaat ettiğinin (kışta +0,0252,
-yazda −0,0040) de tamamen dışında. Gönderilen tarif bu yüzden 2000'de kalıyor: aynı skor, 1,77 kat
-daha ucuz eğitim.
+yazda −0,0040) de tamamen dışında. Final tarif yine de 3000'de, çünkü özel
+tablodaki sonuç bu koldan (#11) geldi. Bu bir "daha iyi" iddiası değil: genel
+tablo iki kolu ayıramadı ve #10'un özel skoru kayıtlı değil.
 
 **Ve küçük hareketler okunamaz.** Liderlik tablosu iki gönderimi *aynı*
 satırlarda karşılaştırdığı için önemli olan büyüklük, tek bir skorun sd'si
@@ -1176,7 +1183,7 @@ yapılmış sınaması: şartın düştüğünü yüklemeden önce yazdık.
 Son dört yükleme (#8, #9, #10, #11) bu tabloda **yok**, ve yokluğu kasıtlı.
 İlk üçü üç şartı da geçiyor, ama gerçekleşen hareketleri (−0,00024, +0,00002 ve
 −0,00220) gürültü tabanının altında kaldığı için "tuttu/tutmadı" diye
-puanlanacak çözünürlükte değiller — **#10 dahil, ve #10 bizim en iyi skorumuz.**
+puanlanacak çözünürlükte değiller — **#10 dahil, ve #10 genel tablodaki en iyi skorumuz.**
 #11 ise üç şartın **üçünden de** düşüyor ve işareti zaten öngörülmemişti; işareti
 olmayan bir çağrı sınıflandırılmış bir çağrı değildir. Dördü de yükleme öncesinde
 "bu bir sınama değildir" diye kaydedildi ve sonuçları iyi geldi diye başarı
@@ -1429,9 +1436,9 @@ Açıkça yazıyoruz, çünkü her biri özel sıralama skoru için gerçek bir 
    bir parantez, bir optimum değil.** Skorun o aralıkta düz olduğunu biliyoruz;
    1400'ün ya da 4500'ün ne yapacağını bilmiyoruz, ve bu konuda fikri olan tek
    araç — fold eğrisi — bu eksende az önce **0,0016×'lık** bir aktarım oranı
-   sergiledi. Yani onu bir daha yön göstermek için kullanamayız. 2000
-   gönderiliyor çünkü kayıttaki en iyi skorun (#10) tarifi ve 3000'den 1,77 kat
-   ucuz — "daha iyi" olduğu için değil.
+   sergiledi. Yani onu bir daha yön göstermek için kullanamayız. Final tarif
+   3000 turlu, çünkü özel tablodaki sonuç o yüklemeden (#11) geldi — "daha iyi"
+   olduğu için değil.
 6. **`agrilite` seçimi fold'lar arası oybirliği değil** (§7). Yaz fold'u lehine,
    kış fold'u aleyhine. Ufkun yaz olması gerekçemiz; mekanizmayı sınayabilen tek
    fold'un oyunu aldık.
@@ -1458,7 +1465,7 @@ Açıkça yazıyoruz, çünkü her biri özel sıralama skoru için gerçek bir 
    büyüklük tahmini olarak okunmamalı.** #6, #8 ve #9 genel tabloda toplam
    **0,00022 = 0,09σ** içinde — üçü aynı skor. Bir yükleme yalnızca eşleştirilmiş
    gürültünün 2σ'sını (genel tabloda 0,0025, %20'lik bir tabloda 0,0055) aşarsa
-   bir şey öğretir; **son dört yüklememiz aşmadı** — en iyi skorumuz olan #10
+   bir şey öğretir; **son dört yüklememiz aşmadı** — genel tablodaki en iyi skorumuz olan #10
    dahil — ve dördünde de bunu göndermeden önce yazdık.
 
    **Ve bunu en sonunda doğrudan ölçtük.** `feature_fraction=0,7` uyumu gerçekten
@@ -1482,10 +1489,11 @@ Açıkça yazıyoruz, çünkü her biri özel sıralama skoru için gerçek bir 
    birbirinin gürültüsünde değil; **tek bir tarifin iki kez koşulmasının**
    gürültüsünün içindeler. Skorun bittiğini söylerken kastettiğimiz tam olarak
    bu — ve gönderilen model artık **beş tohumun log-uzayı ortalaması** (#10,
-   **1,03992**, kayıttaki en iyi skor).
+   **1,03992**, genel tablodaki en iyi skor; özel tablodaki **1,03576** aynı
+   ortalamanın 3000 turlu hâlinden, #11'den geldi).
 
    **Ama bunu bir sınama olarak sunmuyoruz, ve bu ayrım önemli.** Yükleme
-   öncesinde −0,0015 bekledik, −0,00220 aldık; bu bizim en iyi skorumuz olsa da
+   öncesinde −0,0015 bekledik, −0,00220 aldık; bu genel tablodaki en iyi skorumuz olsa da
    eşleştirilmiş gürültünün yalnızca **1,76σ'sı** — kendi koyduğumuz 2σ
    okunabilirlik eşiğinin **altında**. Üstelik gerçekleşen kazancın ima ettiği
    σ (0,0858), ölçtüğümüz σ'nın beş tohumluk örnekleme bandının (0,045–0,095)
