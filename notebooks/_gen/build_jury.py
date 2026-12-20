@@ -68,24 +68,24 @@ ilgili sonucun yanında verilmiştir.
 cells.append(md("""
 ## 0. Kurulum
 
-Bu defter Kaggle'da **iki girdiyle** çalışır; ne Utility Script ne de açık
-internet gerekir:
+Bu, depodaki **okunabilir** defter kopyasıdır. `src/` modüllerini deftere
+gömmek yerine doğrudan depodaki gerçek `src/` dizinini kullanır; aşağıdaki
+kurulum hücresi depo kökünü bulur ve yolu yazdırır.
+
+Yerel çalıştırma için gerekenler:
 
 | gereksinim | nasıl |
 |---|---|
-| yarışma verisi | Add Input → Competitions → **grid-up-datathon** |
-| hava durumu paneli | Add Input → Datasets → **gdz-weather-panel** (4 parquet dosyası) |
+| yarışma verisi | `data/raw/` altına indir (bkz. `data/raw/README.md`) |
+| hava durumu paneli | depoda `data/external/` altında hazır gelir (CC BY 4.0) |
+| paketler | `pip install -r requirements.txt -r requirements-notebooks.txt` |
 
-Aşağıdaki hücre, deftere gömülü olan `src/` modüllerini `/kaggle/working`
-altına açar. Hava durumu panelleri Kaggle'ın defter kaynak sınırına sığmadığı
-için pakete konmaz, ayrı bir Dataset olarak eklenir; `config.find_input()`
-onları `/kaggle/input` altında adlarıyla bulur, sabit yol kullanmaz.
-
-Depo içinden çalıştırıldığında gömülü kopya değil gerçek `src/` kullanılır —
-yerelde denerken bayat kod test etmemek için. Hangisinin yüklendiği basılıyor.
+Kaggle'da çalışan, kendi kendine yeterli sürüm ayrıdır:
+`notebooks/kaggle/01-submission.ipynb`. O defter `src/` paketini içine gömer ve
+hava durumu panelini ekli Dataset'ten okur.
 """))
 
-_install, _mods, _nbytes = install_source(NEEDS, weather=False)
+_install, _mods, _nbytes = install_source(NEEDS, weather=False, embed=False)
 cells.append(code(_install))
 
 cells.append(code(r"""
@@ -109,7 +109,7 @@ print(f"eğitim {tr.shape[0]:,} satır · {tr.tanim.nunique():,} trafo · "
       f"{tr.tarih.min().date()} → {tr.tarih.max().date()}")
 print(f"test   {te.shape[0]:,} satır · {te.tanim.nunique():,} trafo · "
       f"{te.tarih.min().date()} → {te.tarih.max().date()}")
-print(f"veri  -> {C.RAW}")
+print(f"veri  -> {C.RAW.relative_to(C.KAGGLE_ROOT if C.ON_KAGGLE else C.ROOT)}")
 """))
 
 cells.append(md(r"""
@@ -1550,4 +1550,4 @@ out.write_text(json.dumps(nb, ensure_ascii=False, indent=1) + "\n", encoding="ut
 print(f"wrote {out}")
 print(f"  {len(cells)} cells "
       f"({sum(c['cell_type'] == 'code' for c in cells)} code), "
-      f"bundle {_nbytes:,} B, modules: {', '.join(_mods)}")
+      f"imports repo src/ directly, modules: {', '.join(_mods)}")

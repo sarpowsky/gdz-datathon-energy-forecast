@@ -1,11 +1,14 @@
 # -*- coding: utf-8 -*-
 """Shared machinery for the notebook generators.
 
-Both notebooks must run on Kaggle with **nothing attached but the competition**
--- no Utility Script, no extra Dataset, no Internet toggle. So each one carries
-its own runtime inside itself: a deterministic zip of the `src/` modules it
-imports plus the cached weather panel, base64'd into the first cell and unpacked
-to /kaggle/working at run time.
+The Kaggle notebook must run with **nothing attached but the competition** --
+no Utility Script, no extra Dataset, no Internet toggle. So it carries its own
+runtime inside itself: a deterministic zip of the `src/` modules it imports,
+base64'd into the first cell and unpacked to /kaggle/working at run time.
+
+The repository (jury) notebook is the human-readable copy: with `embed=False`
+it imports the repository's real `src/` directly instead of carrying a ~70 KB
+base64 cell that nobody can read on GitHub.
 
 `src/` stays the single source of truth. Regenerate after editing it or the
 notebook ships stale code -- there is no import that would notice.
@@ -158,10 +161,48 @@ if ON_KAGGLE and C.RAW.resolve() != COMPETITION_DIR.resolve():
     raise RuntimeError(f"Yanlış yarışma dizini: {C.RAW}")
 '''
 
+_INSTALL_REPO = '''
+import importlib, os, pathlib, sys
 
-def install_source(names, weather=True):
-    """Source of the self-install cell, plus the module list it embeds."""
-    mods, files = _members(names, weather=weather)
+# Depo (jüri) kopyası: gömülü kopya yerine depodaki gerçek src/ dizinini kullanır.
+# Kaggle'da kendi kendine yeterli defter ayrıdır: notebooks/kaggle/01-submission.ipynb
+KAGGLE_ROOT = pathlib.Path(os.environ.get("GDZ_KAGGLE_ROOT", "/kaggle"))
+ON_KAGGLE = (KAGGLE_ROOT / "input").is_dir()
+COMPETITION_DIR = KAGGLE_ROOT / __COMPETITION_SUBDIR__
+
+_cwd = pathlib.Path.cwd().resolve()
+_repo = next((b for b in (_cwd, *_cwd.parents)
+              if (b / "src" / "config.py").is_file()), None)
+if _repo is None:
+    raise FileNotFoundError(
+        "src/config.py bulunamadı -- bu defteri depo içinden çalıştırın. "
+        "Kaggle için notebooks/kaggle/01-submission.ipynb kullanın."
+    )
+SRC = _repo / "src"
+
+# Aynı çekirdekte ikinci kez koşulduğunda önceki yüklemeyi bırak.
+for _mod in __MODULES__:
+    sys.modules.pop(_mod, None)
+sys.path.insert(0, str(SRC.resolve()))
+importlib.invalidate_caches()
+print("src ->", SRC.relative_to(_repo))
+'''
+
+
+def install_source(names, weather=True, embed=True):
+    """Source of the self-install cell, plus the module list it embeds.
+
+    embed=False emits the short repository cell that imports the live src/
+    (used by the jury notebook); embed=True emits the self-contained Kaggle
+    bundle cell and returns its compressed byte size.
+    """
+    mods = closure(names)
+    if not embed:
+        src = (_INSTALL_REPO
+               .replace("__COMPETITION_SUBDIR__", repr(COMPETITION_SUBDIR))
+               .replace("__MODULES__", repr(tuple(mods))))
+        return src, mods, 0
+    _, files = _members(names, weather=weather)
     blob = _archive(files)
     src = (_INSTALL
            .replace("__COMPETITION_SUBDIR__", repr(COMPETITION_SUBDIR))

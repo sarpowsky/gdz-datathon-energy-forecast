@@ -7,14 +7,22 @@ The two shipped notebooks are **generated**, not hand-written JSON:
 .venv/bin/python notebooks/_gen/build_kaggle.py   # -> kaggle/01-submission.ipynb
 ```
 
-Both write from any working directory and overwrite in place.
+Both write from any working directory and overwrite in place. The jury notebook
+is generated with `install_source(..., embed=False)`: it imports the repository's
+real `src/` so there is no unreadable base64 cell on GitHub. Re-execute it after
+regenerating to restore stored outputs:
 
-## Self-contained code, attached data
+```bash
+.venv/bin/jupyter nbconvert --to notebook --execute --inplace \
+  notebooks/submission/01-gdz-forecast.ipynb
+```
 
-Each notebook must run on Kaggle with **no Utility Script and no Internet
-toggle**. So `_common.py` builds a deterministic zip of every `src/` module the
-notebook transitively imports, base64s it into the first cell, and the notebook
-unpacks it to `/kaggle/working` at run time behind a sha256 check.
+## Self-contained code, attached data (Kaggle notebook)
+
+The Kaggle notebook must run with **no Utility Script and no Internet toggle**.
+So `_common.py` builds a deterministic zip of every `src/` module the notebook
+transitively imports, base64s it into the first cell, and the notebook unpacks
+it to `/kaggle/working` at run time behind a sha256 check.
 
 The weather panel is **not** in that bundle. `install_source()` takes a
 `weather=` flag that would add the four `data/interim/weather_*.parquet` files,

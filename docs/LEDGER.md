@@ -1,8 +1,9 @@
 # Leaderboard ledger
 
-The only fold-to-test calibration that exists. **Tracked deliberately** — the
-rest of `docs/`, `NEXT-STEPS.md` and `submissions/` are gitignored, which is how
-this table drifted into four mutually inconsistent versions before 2026-08-28.
+The only fold-to-test calibration that exists. **Tracked deliberately** — at the
+time the rest of `docs/`, `NEXT-STEPS.md` and `submissions/` were untracked,
+which is how this table drifted into four mutually inconsistent versions before
+2026-08-28.
 
 *First actually committed 2026-08-30, in the same commit as the `.gitignore`
 negation that permits it.* Between 2026-08-28 and then this header asserted a
